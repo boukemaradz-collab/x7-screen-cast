@@ -11,14 +11,18 @@ jobs:
         with:
           python-version: '3.12'
       - run: pip install -r sender/requirements.txt
-      - run: pyinstaller --onefile --noconsole --name X7ScreenCast --icon assets/icon.ico --add-data "assets;assets" sender/sender.py
+      - run: pyinstaller --onefile --noconsole --name NoursoftdzScrCast --paths sender --icon assets/icon.ico --add-data "assets;assets" sender/sender.py
       - shell: pwsh
-        run: Copy-Item dist\X7ScreenCast.exe dist\X7Sender.exe -Force
+        run: |
+          Copy-Item dist\NoursoftdzScrCast.exe dist\X7ScreenCast.exe -Force
+          Copy-Item dist\NoursoftdzScrCast.exe dist\X7Sender.exe -Force
       - uses: softprops/action-gh-release@v2
         with:
           tag_name: latest
-          name: X7 Screen Cast v2.0 (Latest)
+          name: Noursoftdz Scr Cast v3.0 (Latest)
           files: |
+            dist/NoursoftdzScrCast.exe
+            NoursoftdzScrCast.apk
             dist/X7ScreenCast.exe
             X7ScreenCast.apk
             dist/X7Sender.exe

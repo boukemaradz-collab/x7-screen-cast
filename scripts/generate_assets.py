@@ -1,329 +1,268 @@
 #!/usr/bin/env python3
-"""Generate branded X7 Screen Cast icons and Android TV Leanback banner."""
+"""Generate Noursoftdz Scr Cast assets: app icon (from assets/src/icon_source.png),
+Android launcher icons, TV banner and flat UI icons used by the Windows and Android apps."""
 import os
 import subprocess
-from PIL import Image, ImageDraw, ImageFont, ImageFilter, features
+from PIL import Image, ImageDraw, ImageFont, ImageFilter
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-ASSETS_DIR = os.path.join(ROOT, "assets")
-RES_DIR = os.path.join(ROOT, "receiver", "app", "src", "main", "res")
+ASSETS = os.path.join(ROOT, "assets")
+UI_DIR = os.path.join(ASSETS, "ui")
+RES = os.path.join(ROOT, "receiver", "app", "src", "main", "res")
+RES_UI = os.path.join(RES, "drawable-nodpi")
+
+APP_NAME = "Noursoftdz Scr Cast"
+EMAIL = "noursoftdz@gmail.com"
+
+BLUE = (59, 130, 246, 255)
+BLUE_L = (147, 197, 253, 255)
+TEAL = (45, 212, 191, 255)
+GRAY = (203, 213, 225, 255)
+RED = (248, 113, 113, 255)
+GOLD = (251, 191, 36, 255)
+WHITE = (241, 245, 249, 255)
 
 
-def find_font(patterns):
-    """Find best matching TTF/OTF font file using fc-list."""
+# ---------------------------------------------------------------- app icon
+def make_app_icon():
+    src = Image.open(os.path.join(ROOT, "design", "icon_source.png")).convert("RGB")
+    # background = near-black pixels connected to the image corners
+    mask = src.convert("L").point(lambda v: 255 if v < 14 else 0).convert("L")
+    flood = mask.copy()
+    for corner in ((0, 0), (src.width - 1, 0), (0, src.height - 1), (src.width - 1, src.height - 1)):
+        ImageDraw.floodfill(flood, corner, 128)
+    bg = flood.point(lambda v: 255 if v == 128 else 0)
+    alpha = bg.point(lambda v: 0 if v == 255 else 255)
+    alpha = alpha.filter(ImageFilter.MinFilter(3)).filter(ImageFilter.GaussianBlur(1.6))
+    rgba = src.convert("RGBA")
+    rgba.putalpha(alpha)
+    box = alpha.point(lambda v: 255 if v > 60 else 0).getbbox()
+    rgba = rgba.crop(box)
+    side = max(rgba.size)
+    out = Image.new("RGBA", (side, side), (0, 0, 0, 0))
+    out.paste(rgba, ((side - rgba.width) // 2, (side - rgba.height) // 2))
+    return out.resize((512, 512), Image.LANCZOS)
+
+
+# ---------------------------------------------------------------- ui icons
+def canvas(size, ss=4):
+    n = size * ss
+    img = Image.new("RGBA", (n, n), (0, 0, 0, 0))
+    return img, ImageDraw.Draw(img), n / 100.0
+
+
+def fin(img, size):
+    return img.resize((size, size), Image.LANCZOS)
+
+
+def arcs(d, k, cx, cy, radii, a0, a1, color, w):
+    for r in radii:
+        d.arc([(cx - r) * k, (cy - r) * k, (cx + r) * k, (cy + r) * k], a0, a1, fill=color, width=max(1, int(w * k)))
+
+
+def dot(d, k, cx, cy, r, color):
+    d.ellipse([(cx - r) * k, (cy - r) * k, (cx + r) * k, (cy + r) * k], fill=color)
+
+
+def icon_cast(color, size):
+    img, d, k = canvas(size)
+    d.rounded_rectangle([10 * k, 18 * k, 92 * k, 82 * k], radius=16 * k, outline=color, width=int(7 * k))
+    d.rectangle([0, 50 * k, 46 * k, 100 * k], fill=(0, 0, 0, 0))
+    dot(d, k, 18, 80, 5.5, color)
+    arcs(d, k, 18, 80, [19, 33], -90, 0, color, 6.5)
+    return fin(img, size)
+
+
+def icon_send_group(size):
+    img, d, k = canvas(size)
+    # monitor
+    d.rounded_rectangle([4 * k, 28 * k, 50 * k, 62 * k], radius=5 * k, fill=BLUE)
+    d.rounded_rectangle([8 * k, 32 * k, 46 * k, 58 * k], radius=3 * k, fill=BLUE_L)
+    d.rectangle([24 * k, 62 * k, 30 * k, 72 * k], fill=BLUE)
+    d.rounded_rectangle([14 * k, 71 * k, 40 * k, 76 * k], radius=2 * k, fill=BLUE)
+    # waves
+    arcs(d, k, 52, 48, [8, 15], -55, 55, BLUE, 4)
+    # phone
+    d.rounded_rectangle([66 * k, 6 * k, 82 * k, 38 * k], radius=4 * k, outline=BLUE, width=int(4.5 * k))
+    dot(d, k, 74, 33, 1.6, BLUE)
+    # projector
+    d.rounded_rectangle([60 * k, 58 * k, 98 * k, 82 * k], radius=6 * k, outline=BLUE, width=int(4.5 * k))
+    dot(d, k, 82, 70, 7, BLUE)
+    dot(d, k, 82, 70, 3, BLUE_L)
+    d.line([(66 * k, 65 * k), (72 * k, 65 * k)], fill=BLUE, width=int(3 * k))
+    return fin(img, size)
+
+
+def icon_home(color, size):
+    img, d, k = canvas(size)
+    w = int(7 * k)
+    d.line([(14 * k, 50 * k), (50 * k, 18 * k), (86 * k, 50 * k)], fill=color, width=w, joint="curve")
+    d.rounded_rectangle([24 * k, 46 * k, 76 * k, 84 * k], radius=6 * k, outline=color, width=w)
+    d.rectangle([42 * k, 62 * k, 58 * k, 84 * k], outline=color, width=int(6 * k))
+    return fin(img, size)
+
+
+def icon_devices(color, size):
+    img, d, k = canvas(size)
+    w = int(6.5 * k)
+    d.rounded_rectangle([6 * k, 22 * k, 64 * k, 66 * k], radius=6 * k, outline=color, width=w)
+    d.line([(20 * k, 80 * k), (50 * k, 80 * k)], fill=color, width=w)
+    d.line([(35 * k, 66 * k), (35 * k, 80 * k)], fill=color, width=w)
+    d.rounded_rectangle([68 * k, 38 * k, 94 * k, 82 * k], radius=6 * k, outline=color, width=w)
+    return fin(img, size)
+
+
+def icon_settings(color, size):
+    img, d, k = canvas(size)
+    import math
+    w = int(6.5 * k)
+    cx = cy = 50
+    d.rounded_rectangle([24 * k, 24 * k, 76 * k, 76 * k], radius=10 * k, outline=color, width=w)
+    d.rectangle([38 * k, 38 * k, 62 * k, 62 * k], outline=color, width=int(5 * k))
+    for a in range(0, 360, 45):
+        r0, r1 = 33, 44
+        x0, y0 = cx + r0 * math.cos(math.radians(a)), cy + r0 * math.sin(math.radians(a))
+        x1, y1 = cx + r1 * math.cos(math.radians(a)), cy + r1 * math.sin(math.radians(a))
+        d.line([(x0 * k, y0 * k), (x1 * k, y1 * k)], fill=color, width=int(5 * k))
+    return fin(img, size)
+
+
+def icon_power(color, size):
+    img, d, k = canvas(size)
+    d.arc([18 * k, 20 * k, 82 * k, 84 * k], -55, 235, fill=color, width=int(8 * k))
+    d.line([(50 * k, 10 * k), (50 * k, 48 * k)], fill=color, width=int(8 * k))
+    return fin(img, size)
+
+
+def icon_bolt(color, size):
+    img, d, k = canvas(size)
+    w = int(6 * k)
+    pts = [(56, 8), (24, 54), (46, 54), (40, 92), (76, 42), (54, 42), (56, 8)]
+    d.line([(x * k, y * k) for x, y in pts], fill=color, width=w, joint="curve")
+    return fin(img, size)
+
+
+def icon_stop(color, size):
+    img, d, k = canvas(size)
+    d.rounded_rectangle([18 * k, 18 * k, 82 * k, 82 * k], radius=14 * k, fill=color)
+    return fin(img, size)
+
+
+def icon_signal(color, size):
+    img, d, k = canvas(size)
+    dot(d, k, 50, 50, 8, color)
+    arcs(d, k, 50, 50, [20, 33], -50, 50, color, 6)
+    arcs(d, k, 50, 50, [20, 33], 130, 230, color, 6)
+    return fin(img, size)
+
+
+def icon_monitor(color, size):
+    img, d, k = canvas(size)
+    w = int(7 * k)
+    d.rounded_rectangle([8 * k, 14 * k, 92 * k, 66 * k], radius=8 * k, outline=color, width=w)
+    d.line([(50 * k, 66 * k), (50 * k, 82 * k)], fill=color, width=w)
+    d.line([(28 * k, 84 * k), (72 * k, 84 * k)], fill=color, width=w)
+    return fin(img, size)
+
+
+def icon_phone(color, size):
+    img, d, k = canvas(size)
+    d.rounded_rectangle([26 * k, 6 * k, 74 * k, 94 * k], radius=10 * k, outline=color, width=int(7 * k))
+    d.line([(42 * k, 82 * k), (58 * k, 82 * k)], fill=color, width=int(5 * k))
+    return fin(img, size)
+
+
+def icon_projector(color, size):
+    img, d, k = canvas(size)
+    d.rounded_rectangle([6 * k, 28 * k, 94 * k, 76 * k], radius=12 * k, outline=color, width=int(7 * k))
+    dot(d, k, 60, 52, 15, color)
+    dot(d, k, 60, 52, 7, (11, 17, 32, 255))
+    d.line([(18 * k, 44 * k), (34 * k, 44 * k)], fill=color, width=int(5 * k))
+    d.line([(18 * k, 58 * k), (34 * k, 58 * k)], fill=color, width=int(5 * k))
+    return fin(img, size)
+
+
+def build_ui_icons():
+    os.makedirs(UI_DIR, exist_ok=True)
+    os.makedirs(RES_UI, exist_ok=True)
+    icons = {
+        "ui_cast_recv": icon_cast(TEAL, 192),
+        "ui_send_group": icon_send_group(192),
+        "nav_home": icon_home(GRAY, 48),
+        "nav_send": icon_cast(GRAY, 48),
+        "nav_recv": icon_cast(GRAY, 48),
+        "nav_devices": icon_devices(GRAY, 48),
+        "nav_settings": icon_settings(GRAY, 48),
+        "nav_home_on": icon_home(WHITE, 48),
+        "nav_send_on": icon_cast(WHITE, 48),
+        "nav_recv_on": icon_cast(WHITE, 48),
+        "nav_devices_on": icon_devices(WHITE, 48),
+        "nav_settings_on": icon_settings(WHITE, 48),
+        "ic_power": icon_power(RED, 40),
+        "ic_bolt": icon_bolt(GRAY, 40),
+        "ic_stop": icon_stop(RED, 36),
+        "ic_signal": icon_signal(WHITE, 36),
+        "ic_monitor": icon_monitor(BLUE, 56),
+        "ic_phone": icon_phone(BLUE, 56),
+        "ic_projector": icon_projector(BLUE, 56),
+    }
+    for name, im in icons.items():
+        im.save(os.path.join(UI_DIR, name + ".png"))
+        im.save(os.path.join(RES_UI, name + ".png"))
+
+
+# ---------------------------------------------------------------- banner
+def find_font(name_part):
     try:
-        out = subprocess.check_output(
-            ["fc-list", "--format=%{file}\n"], text=True, stderr=subprocess.DEVNULL
-        )
-        files = [line.strip() for line in out.splitlines() if line.strip()]
+        out = subprocess.check_output(["fc-list", "--format=%{file}\n"], text=True)
+        for f in out.splitlines():
+            if name_part in f.lower():
+                return f.strip()
     except Exception:
-        files = []
-
-    for pat in patterns:
-        for f in files:
-            low = f.lower()
-            if pat in low and (low.endswith(".ttf") or low.endswith(".otf")):
-                return f
+        pass
     return "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"
 
 
-def make_vertical_gradient(size, colors):
-    """Create RGBA image with smooth multi-stop vertical gradient."""
-    w, h = size
-    base = Image.new("RGBA", (w, h))
-    px = base.load()
-    stops = len(colors) - 1
-    for y in range(h):
-        pos = (y / max(1, h - 1)) * stops
-        idx = min(int(pos), stops - 1)
-        t = pos - idx
-        c0, c1 = colors[idx], colors[idx + 1]
-        r = int(c0[0] + (c1[0] - c0[0]) * t)
-        g = int(c0[1] + (c1[1] - c0[1]) * t)
-        b = int(c0[2] + (c1[2] - c0[2]) * t)
-        for x in range(w):
-            px[x, y] = (r, g, b, 255)
-    return base
-
-
-def draw_dual_arrows(draw, cx, cy, half_w, arrow_h, stroke, color_top, color_bot):
-    """Draw crisp bidirectional arrows (⇄) using pure geometry."""
-    # Top arrow pointing right
-    y1 = cy - arrow_h
-    draw.line([(cx - half_w, y1), (cx + half_w - stroke, y1)], fill=color_top, width=stroke)
-    head = int(stroke * 1.9)
-    draw.polygon(
-        [
-            (cx + half_w + stroke // 2, y1),
-            (cx + half_w - head, y1 - head),
-            (cx + half_w - head, y1 + head),
-        ],
-        fill=color_top,
-    )
-    # Bottom arrow pointing left
-    y2 = cy + arrow_h
-    draw.line([(cx + half_w, y2), (cx - half_w + stroke, y2)], fill=color_bot, width=stroke)
-    draw.polygon(
-        [
-            (cx - half_w - stroke // 2, y2),
-            (cx - half_w + head, y2 - head),
-            (cx - half_w + head, y2 + head),
-        ],
-        fill=color_bot,
-    )
-
-
-def fit_arabic_font(font_path, texts, max_width, start_size=110, min_size=40):
-    """Return largest font size where all texts fit within max_width."""
-    dummy = Image.new("RGBA", (10, 10))
-    draw = ImageDraw.Draw(dummy)
-    for size in range(start_size, min_size - 1, -2):
-        font = ImageFont.truetype(font_path, size)
-        fits = True
-        for txt in texts:
-            bbox = draw.textbbox((0, 0), txt, font=font, direction="rtl", language="ar")
-            if (bbox[2] - bbox[0]) > max_width:
-                fits = False
-                break
-        if fits:
-            return font
-    return ImageFont.truetype(font_path, min_size)
-
-
-def draw_centered_text(draw, cx, cy, text, font, fill, shadow_color=None, shadow_off=(0, 5), rtl=False):
-    kwargs = {"font": font}
-    if rtl:
-        kwargs["direction"] = "rtl"
-        kwargs["language"] = "ar"
-    bbox = draw.textbbox((0, 0), text, **kwargs)
-    tw = bbox[2] - bbox[0]
-    th = bbox[3] - bbox[1]
-    x = cx - tw / 2 - bbox[0]
-    y = cy - th / 2 - bbox[1]
-    if shadow_color:
-        draw.text((x + shadow_off[0], y + shadow_off[1]), text, fill=shadow_color, **kwargs)
-    draw.text((x, y), text, fill=fill, **kwargs)
-
-
-def generate_icon(ar_font_path, en_font_path):
-    """Create 512x512 master branded icon."""
-    size = 512
-    # Background gradient inside rounded squircle
-    grad = make_vertical_gradient(
-        (size, size),
-        [
-            (11, 19, 43),   # #0B132B
-            (23, 37, 84),   # #172554
-            (30, 58, 138),  # #1E3A8A
-        ],
-    )
-
-    # Subtle radial cyan glow at upper center
-    glow = Image.new("RGBA", (size, size), (0, 0, 0, 0))
-    gd = ImageDraw.Draw(glow)
-    gd.ellipse([86, -40, 426, 280], fill=(56, 189, 248, 65))
-    gd.ellipse([106, 240, 406, 520], fill=(251, 191, 36, 30))
-    glow = glow.filter(ImageFilter.GaussianBlur(42))
-    grad = Image.alpha_composite(grad, glow)
-
-    # Squircle mask
-    mask = Image.new("L", (size, size), 0)
-    md = ImageDraw.Draw(mask)
-    md.rounded_rectangle([8, 8, size - 8, size - 8], radius=108, fill=255)
-
-    img = Image.new("RGBA", (size, size), (0, 0, 0, 0))
-    img.paste(grad, (0, 0), mask)
-
-    draw = ImageDraw.Draw(img)
-
-    # Outer cyan border and inner subtle gold highlight
-    draw.rounded_rectangle([10, 10, size - 10, size - 10], radius=106, outline=(56, 189, 248, 255), width=11)
-    draw.rounded_rectangle([24, 24, size - 24, size - 24], radius=92, outline=(251, 191, 36, 130), width=3)
-
-    # Top emblem area (wireless projector screen + X7 + ⇄)
-    # Wireless signal arcs above screen badge (kept cleanly below outer border)
-    arc_cx, arc_cy = 256, 86
-    for rad, alpha, width in [(22, 230, 5), (37, 180, 5), (52, 125, 4)]:
-        draw.arc(
-            [arc_cx - rad, arc_cy - rad, arc_cx + rad, arc_cy + rad],
-            start=215,
-            end=325,
-            fill=(56, 189, 248, alpha),
-            width=width,
-        )
-
-    # Alpha-composited dark glass panels so semi-transparency blends into the navy gradient
-    overlay = Image.new("RGBA", (size, size), (0, 0, 0, 0))
-    od = ImageDraw.Draw(overlay)
-    # Rounded pill badge containing X7 and dual arrows
-    od.rounded_rectangle([90, 82, 422, 178], radius=30, fill=(7, 13, 28, 225), outline=(56, 189, 248, 245), width=5)
-    # Main focal name panel for extra contrast at small launcher sizes
-    od.rounded_rectangle([36, 212, size - 36, 472], radius=36, fill=(7, 13, 28, 175), outline=(251, 191, 36, 115), width=3)
-    img = Image.alpha_composite(img, overlay)
-    draw = ImageDraw.Draw(img)
-
-    # Mini screen frame icon on left
-    draw.rounded_rectangle([118, 106, 180, 152], radius=7, outline=(16, 185, 129, 255), width=5)
-    draw.line([(136, 160), (162, 160)], fill=(16, 185, 129, 255), width=5)
-    draw.line([(149, 152), (149, 160)], fill=(16, 185, 129, 255), width=5)
-
-    # X7 bold text centered
-    en_font = ImageFont.truetype(en_font_path, 64)
-    draw_centered_text(draw, 254, 130, "X7", en_font, (56, 189, 248, 255), shadow_color=(2, 6, 23, 255), shadow_off=(0, 3))
-
-    # Bidirectional arrows on right
-    draw_dual_arrows(draw, 358, 130, half_w=28, arrow_h=12, stroke=6, color_top=(251, 191, 36, 255), color_bot=(56, 189, 248, 255))
-
-    # Crisp divider bar with gold center dot
-    draw.line([(72, 196), (232, 196)], fill=(56, 189, 248, 165), width=4)
-    draw.ellipse([248, 188, 264, 204], fill=(251, 191, 36, 255))
-    draw.line([(280, 196), (440, 196)], fill=(56, 189, 248, 165), width=4)
-
-    line1 = "بوكمارة"
-    line2 = "نورالدين"
-    ar_font = fit_arabic_font(ar_font_path, [line1, line2], max_width=392, start_size=98, min_size=50)
-    print(f"Master icon Arabic font: {ar_font_path} size={ar_font.size}")
-
-    # Line 1: White bold
-    draw_centered_text(
-        draw,
-        256,
-        286,
-        line1,
-        ar_font,
-        fill=(255, 255, 255, 255),
-        shadow_color=(2, 6, 23, 255),
-        shadow_off=(0, 6),
-        rtl=True,
-    )
-    # Line 2: Warm Gold bold
-    draw_centered_text(
-        draw,
-        256,
-        396,
-        line2,
-        ar_font,
-        fill=(251, 191, 36, 255),
-        shadow_color=(2, 6, 23, 255),
-        shadow_off=(0, 6),
-        rtl=True,
-    )
-
-    return img
-
-
-def generate_banner(ar_font_path, en_font_path):
-    """Create 640x360 master Android TV / Projector Leanback banner."""
+def make_banner(icon):
     w, h = 640, 360
-    grad = make_vertical_gradient(
-        (w, h),
-        [
-            (11, 19, 43),   # #0B132B
-            (20, 33, 74),   # #14214A
-            (30, 58, 138),  # #1E3A8A
-        ],
-    )
-    glow = Image.new("RGBA", (w, h), (0, 0, 0, 0))
-    gd = ImageDraw.Draw(glow)
-    gd.ellipse([-20, 40, 290, 320], fill=(56, 189, 248, 70))
-    gd.ellipse([320, 20, 640, 320], fill=(251, 191, 36, 38))
-    glow = glow.filter(ImageFilter.GaussianBlur(48))
-    img = Image.alpha_composite(grad, glow)
-
-    # Alpha-composited glass panels
-    overlay = Image.new("RGBA", (w, h), (0, 0, 0, 0))
-    od = ImageDraw.Draw(overlay)
-    od.rounded_rectangle([38, 60, 224, 300], radius=32, fill=(7, 13, 28, 220), outline=(56, 189, 248, 240), width=5)
-    od.rounded_rectangle([274, 276, 574, 324], radius=16, fill=(7, 13, 28, 195), outline=(56, 189, 248, 175), width=2)
-    img = Image.alpha_composite(img, overlay)
-
-    draw = ImageDraw.Draw(img)
-
-    # Outer accent border
-    draw.rectangle([6, 6, w - 6, h - 6], outline=(56, 189, 248, 255), width=8)
-    draw.rectangle([16, 16, w - 16, h - 16], outline=(251, 191, 36, 120), width=2)
-
-    # Signal arcs inside left badge
-    arc_cx, arc_cy = 131, 126
-    for rad, alpha, width in [(22, 220, 5), (38, 170, 4), (54, 110, 4)]:
-        draw.arc(
-            [arc_cx - rad, arc_cy - rad, arc_cx + rad, arc_cy + rad],
-            start=215,
-            end=325,
-            fill=(16, 185, 129, alpha),
-            width=width,
-        )
-
-    en_big = ImageFont.truetype(en_font_path, 74)
-    draw_centered_text(draw, 131, 178, "X7", en_big, (56, 189, 248, 255), shadow_color=(2, 6, 23, 255), shadow_off=(0, 4))
-    draw_dual_arrows(draw, 131, 248, half_w=46, arrow_h=12, stroke=6, color_top=(251, 191, 36, 255), color_bot=(16, 185, 129, 255))
-
-    # Right text panel
-    line1 = "بوكمارة"
-    line2 = "نورالدين"
-    ar_font = fit_arabic_font(ar_font_path, [line1, line2], max_width=340, start_size=88, min_size=44)
-    print(f"Banner Arabic font: {ar_font_path} size={ar_font.size}")
-
-    draw_centered_text(draw, 424, 108, line1, ar_font, (255, 255, 255, 255), shadow_color=(2, 6, 23, 255), shadow_off=(0, 5), rtl=True)
-    draw_centered_text(draw, 424, 210, line2, ar_font, (251, 191, 36, 255), shadow_color=(2, 6, 23, 255), shadow_off=(0, 5), rtl=True)
-
-    sub_font = ImageFont.truetype(en_font_path, 25)
-    draw_centered_text(draw, 424, 300, "X7 Screen Cast", sub_font, (226, 232, 240, 255))
-
-    return img
+    bg = Image.new("RGBA", (w, h), (11, 17, 32, 255))
+    px = bg.load()
+    for y in range(h):
+        t = y / (h - 1)
+        c = (int(11 + 8 * t), int(17 + 24 * t), int(32 + 50 * t))
+        for x in range(w):
+            px[x, y] = c + (255,)
+    d = ImageDraw.Draw(bg)
+    d.rectangle([6, 6, w - 7, h - 7], outline=(56, 189, 248, 255), width=5)
+    ic = icon.resize((230, 230), Image.LANCZOS)
+    bg.alpha_composite(ic, (40, 65))
+    f1 = ImageFont.truetype(find_font("notosans-bold.ttf"), 54)
+    f2 = ImageFont.truetype(find_font("notosans-bold.ttf"), 54)
+    f3 = ImageFont.truetype(find_font("notosans-regular.ttf"), 27)
+    d.text((292, 98), "Noursoftdz", font=f1, fill=(241, 245, 249, 255))
+    d.text((292, 160), "Scr Cast", font=f2, fill=(56, 189, 248, 255))
+    d.text((292, 238), EMAIL, font=f3, fill=GOLD)
+    return bg
 
 
 def main():
-    if not features.check("raqm"):
-        raise RuntimeError("Pillow Raqm support is required for Arabic shaping!")
-
-    os.makedirs(ASSETS_DIR, exist_ok=True)
-    ar_font_path = find_font([
-        "notosansarabic-bold.ttf",
-        "notonaskharabic-bold.ttf",
-        "notoarabic-bold.ttf",
-        "notosansarabic-semibold.ttf",
-        "notosansarabic-regular.ttf",
-        "dejavusans-bold.ttf",
-    ])
-    en_font_path = find_font([
-        "notosans-bold.ttf",
-        "dejavusans-bold.ttf",
-        "freesansbold.ttf",
-    ])
-    print(f"Using AR font: {ar_font_path}")
-    print(f"Using EN font: {en_font_path}")
-
-    # 1. Master icon & exports
-    icon = generate_icon(ar_font_path, en_font_path)
-    icon.save(os.path.join(ASSETS_DIR, "icon_512.png"), "PNG")
+    os.makedirs(ASSETS, exist_ok=True)
+    icon = make_app_icon()
+    icon.save(os.path.join(ASSETS, "icon_512.png"))
     for sz in (128, 64):
-        icon.resize((sz, sz), Image.LANCZOS).save(os.path.join(ASSETS_DIR, f"icon_{sz}.png"), "PNG")
-
-    ico_sizes = [(256, 256), (128, 128), (64, 64), (48, 48), (32, 32), (16, 16)]
-    icon.save(os.path.join(ASSETS_DIR, "icon.ico"), format="ICO", sizes=ico_sizes)
-
-    # Android mipmap launcher icons
-    mipmaps = {
-        "mipmap-mdpi": 48,
-        "mipmap-hdpi": 72,
-        "mipmap-xhdpi": 96,
-        "mipmap-xxhdpi": 144,
-        "mipmap-xxxhdpi": 192,
-    }
-    for folder, sz in mipmaps.items():
-        out_dir = os.path.join(RES_DIR, folder)
-        os.makedirs(out_dir, exist_ok=True)
-        icon.resize((sz, sz), Image.LANCZOS).save(os.path.join(out_dir, "ic_launcher.png"), "PNG")
-
-    # 2. Android TV / Projector Leanback banner
-    banner = generate_banner(ar_font_path, en_font_path)
-    banner.save(os.path.join(ASSETS_DIR, "banner_640x360.png"), "PNG")
-    banner_dir = os.path.join(RES_DIR, "drawable-xhdpi")
-    os.makedirs(banner_dir, exist_ok=True)
-    banner.resize((320, 180), Image.LANCZOS).save(os.path.join(banner_dir, "ic_banner.png"), "PNG")
-
-    print("All assets generated successfully.")
+        icon.resize((sz, sz), Image.LANCZOS).save(os.path.join(ASSETS, f"icon_{sz}.png"))
+    icon.save(os.path.join(ASSETS, "icon.ico"), format="ICO",
+              sizes=[(256, 256), (128, 128), (64, 64), (48, 48), (32, 32), (16, 16)])
+    for folder, sz in {"mipmap-mdpi": 48, "mipmap-hdpi": 72, "mipmap-xhdpi": 96,
+                       "mipmap-xxhdpi": 144, "mipmap-xxxhdpi": 192}.items():
+        os.makedirs(os.path.join(RES, folder), exist_ok=True)
+        icon.resize((sz, sz), Image.LANCZOS).save(os.path.join(RES, folder, "ic_launcher.png"))
+    banner = make_banner(icon)
+    banner.save(os.path.join(ASSETS, "banner_640x360.png"))
+    os.makedirs(os.path.join(RES, "drawable-xhdpi"), exist_ok=True)
+    banner.resize((320, 180), Image.LANCZOS).save(os.path.join(RES, "drawable-xhdpi", "ic_banner.png"))
+    build_ui_icons()
+    print("assets generated")
 
 
 if __name__ == "__main__":

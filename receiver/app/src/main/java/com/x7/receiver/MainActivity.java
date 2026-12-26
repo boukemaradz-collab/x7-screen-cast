@@ -17,6 +17,7 @@ import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.text.InputType;
+import android.text.TextUtils;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.KeyEvent;
@@ -26,6 +27,7 @@ import android.view.WindowManager;
 import android.widget.Button;
 import android.widget.EditText;
 import android.widget.FrameLayout;
+import android.widget.HorizontalScrollView;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
@@ -55,51 +57,80 @@ public class MainActivity extends Activity {
     private static final int MAX_FRAME_BYTES = 20_000_000;
     private static final int REQ_MEDIA_PROJECTION = 4001;
 
-    private static final int VIEW_HOME = 0;
-    private static final int VIEW_RECEIVER = 1;
-    private static final int VIEW_SENDER = 2;
+    private static final int TAB_HOME = 0;
+    private static final int TAB_SEND = 1;
+    private static final int TAB_RECV = 2;
+    private static final int TAB_DEVICES = 3;
+    private static final int TAB_SETTINGS = 4;
 
-    // Midnight-slate palette matching Windows app
-    private static final int C_BG = Color.parseColor("#0B1120");
-    private static final int C_HEADER = Color.parseColor("#0F172A");
-    private static final int C_CARD = Color.parseColor("#151F32");
+    // Mockup-matched palette (ui_reference.jpeg)
+    private static final int C_BG = Color.parseColor("#0D1526");
+    private static final int C_SURFACE = Color.parseColor("#121C30");
+    private static final int C_LINE = Color.parseColor("#1F2D45");
+    private static final int C_CARD = Color.parseColor("#142034");
+    private static final int C_INPUT = Color.parseColor("#19273D");
     private static final int C_BORDER = Color.parseColor("#23324E");
-    private static final int C_ACCENT = Color.parseColor("#38BDF8");
-    private static final int C_ACCENT_DARK = Color.parseColor("#0284C7");
-    private static final int C_EMERALD = Color.parseColor("#10B981");
-    private static final int C_EMERALD_DARK = Color.parseColor("#059669");
-    private static final int C_DANGER = Color.parseColor("#EF4444");
+    private static final int C_NAV_ACTIVE = Color.parseColor("#243249");
+    private static final int C_BLUE = Color.parseColor("#2563EB");
+    private static final int C_BLUE_BORDER = Color.parseColor("#3B82F6");
+    private static final int C_TEAL = Color.parseColor("#0F9D8A");
+    private static final int C_TEAL_BORDER = Color.parseColor("#14B8A6");
+    private static final int C_STOP_BG = Color.parseColor("#3A1F2B");
+    private static final int C_STOP_ACTIVE = Color.parseColor("#DC2626");
+    private static final int C_STOP_FG = Color.parseColor("#F87171");
+    private static final int C_NET_BG = Color.parseColor("#113130");
+    private static final int C_NET_GREEN = Color.parseColor("#10B981");
+    private static final int C_NET_FG = Color.parseColor("#D1FAE5");
     private static final int C_GOLD = Color.parseColor("#FBBF24");
-    private static final int C_TEXT = Color.parseColor("#F8FAFC");
+    private static final int C_TEXT = Color.parseColor("#F1F5F9");
     private static final int C_MUTED = Color.parseColor("#94A3B8");
-    private static final int C_PILL = Color.parseColor("#1E293B");
+    private static final int C_BTN_DARK = Color.parseColor("#1E293B");
 
     private SharedPreferences prefs;
     private String lang = "ar";
-    private int currentView = VIEW_HOME;
+    private int currentTab = TAB_HOME;
     private final Handler uiHandler = new Handler(Looper.getMainLooper());
     private final Runnable hideOverlayTask = this::hideFloatingMenu;
 
-    // Root & persistent header
-    private LinearLayout rootLayout;
-    private LinearLayout headerBar;
-    private TextView txtHeaderTitle;
-    private TextView txtHeaderBrand;
-    private Button btnHome;
-    private Button btnLangAr, btnLangEn, btnLangFr;
+    private final Map<String, String> discovered = new LinkedHashMap<>();
+    private boolean quickConnectPending = false;
+    private String senderState = "ready";
+    private String senderDetail = "";
+    private String pendingTargetIp = "";
+
+    // Shell views
+    private LinearLayout rootLayout, headerBar, footerBar, bodyLayout, navBar;
+    private View headerLine, footerLine, navLine;
     private FrameLayout contentFrame;
+    private TextView txtSubtitle, txtNetPill, txtFooter, txtFooterEmail;
+    private LinearLayout btnExit, btnQuick;
+    private TextView txtExitBtn, txtQuickBtn;
+    private final LinearLayout[] navItems = new LinearLayout[5];
+    private final ImageView[] navIcons = new ImageView[5];
+    private final TextView[] navLabels = new TextView[5];
 
-    // Home view
-    private ScrollView viewHome;
-    private TextView txtHomeHeading, txtHomeSub, txtHomeFooter;
-    private TextView txtRecvCardTitle, txtRecvCardDesc;
-    private Button btnOpenRecv;
-    private TextView txtSendCardTitle, txtSendCardDesc;
-    private Button btnOpenSend;
-    private LinearLayout cardsContainer;
+    // Home views
+    private ScrollView pageHome;
+    private LinearLayout homeTopRow, homeDevRow;
+    private TextView txtHomeSendTitle, txtHomeSendMeta, txtHomeRecvTitle, txtHomeRecvMeta;
+    private TextView txtHomeDestLabel, txtHomeDestVal, txtQSettingsLbl, txtConnHdr;
+    private LinearLayout btnHomeStart, btnHomeStop, btnHomeRecv, btnQRes, btnQFps;
+    private TextView txtHomeStart, txtHomeStop, txtHomeRecv, txtQRes, txtQFps;
+    private TextView txtDevPcTitle, txtDevPcSub, txtDevPhoneTitle, txtDevPhoneSub, txtDevProjTitle, txtDevProjSub;
+    private View dotPc, dotPhone, dotProj;
 
-    // Receiver view
-    private FrameLayout viewReceiver;
+    // Send views
+    private ScrollView pageSend;
+    private TextView txtSendPageTitle, txtSendDestLbl, txtSendDiscStatus, txtSendQualityLbl, txtSendQualityVal;
+    private TextView txtSendStatus, txtSendResLbl, txtSendFpsLbl;
+    private EditText editTargetIp;
+    private Button btnSendDiscover, btnSendRes, btnSendFps;
+    private LinearLayout sendChipsRow, btnSendStart, btnSendStop;
+    private TextView txtSendStartBtn, txtSendStopBtn;
+    private SeekBar seekQuality;
+
+    // Receive views
+    private FrameLayout pageRecv;
     private ImageView imgStream;
     private LinearLayout recvWaitCard;
     private TextView txtRecvWaitTitle, txtRecvWaitHint, txtRecvIpBig, txtRecvMeta, txtOverlayHint;
@@ -109,342 +140,809 @@ public class MainActivity extends Activity {
     private volatile ServerSocket activeServerSocket;
     private volatile Socket activeClientSocket;
     private volatile DatagramSocket activeUdpSocket;
-    private Thread recvTcpThread, recvUdpThread;
 
-    // Sender view
-    private ScrollView viewSender;
-    private TextView txtSendHeading, txtTargetIpLabel, txtDiscStatus;
-    private EditText editTargetIp;
-    private Button btnDiscover, btnStartSend;
-    private LinearLayout chipsRow;
-    private TextView txtQualityLabel, txtQualityVal, txtScaleLabel, txtScaleVal, txtSendStatus;
-    private SeekBar seekQuality, seekScale;
-    private String senderState = "ready";
-    private String senderDetail = "";
-    private String pendingTargetIp = "";
+    // Devices views
+    private ScrollView pageDevices;
+    private TextView txtDevPageTitle, txtDevPageHint;
+    private Button btnDevRefresh;
+    private LinearLayout devListContainer;
+
+    // Settings views
+    private ScrollView pageSettings;
+    private TextView txtSetTitle, txtSetLangLbl, txtSetResLbl, txtSetFpsLbl, txtAboutTitle, txtAboutMeta;
+    private Button btnLangAr, btnLangEn, btnLangFr, btnSetRes, btnSetFps;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
 
-        prefs = getSharedPreferences("x7_prefs", Context.MODE_PRIVATE);
+        prefs = getSharedPreferences("noursoftdz_prefs", Context.MODE_PRIVATE);
         lang = prefs.getString("lang", "ar");
         if (!"ar".equals(lang) && !"en".equals(lang) && !"fr".equals(lang)) {
             lang = "ar";
         }
         ScreenCaptureService.quality = prefs.getInt("quality", 65);
-        ScreenCaptureService.scalePercent = prefs.getInt("scale", 70);
+        ScreenCaptureService.targetResHeight = prefs.getInt("res", 1080);
+        ScreenCaptureService.targetFps = prefs.getInt("fps", 20);
 
         ScreenCaptureService.listener = (state, detail) -> uiHandler.post(() -> {
             senderState = state;
             senderDetail = detail != null ? detail : "";
-            refreshSenderStatus();
+            refreshStreamUi();
+            refreshDeviceCards();
         });
 
-        buildUi();
+        buildShell();
+        buildHomePage();
+        buildSendPage();
+        buildRecvPage();
+        buildDevicesPage();
+        buildSettingsPage();
+
+        contentFrame.addView(pageHome, matchParent());
+        contentFrame.addView(pageSend, matchParent());
+        contentFrame.addView(pageRecv, matchParent());
+        contentFrame.addView(pageDevices, matchParent());
+        contentFrame.addView(pageSettings, matchParent());
+
         applyLanguage();
-        showView(VIEW_HOME);
+        showTab(TAB_HOME);
+        runDiscovery(true);
     }
 
-    private int dp(int value) {
-        return Math.round(TypedValue.applyDimension(
-                TypedValue.COMPLEX_UNIT_DIP, value, getResources().getDisplayMetrics()));
+    private FrameLayout.LayoutParams matchParent() {
+        return new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
+    }
+
+    private int dp(int v) {
+        return Math.round(TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v, getResources().getDisplayMetrics()));
     }
 
     private GradientDrawable roundBg(int fill, int stroke, int strokeDp, int radiusDp) {
         GradientDrawable d = new GradientDrawable();
         d.setColor(fill);
         d.setCornerRadius(dp(radiusDp));
-        if (strokeDp > 0) {
-            d.setStroke(dp(strokeDp), stroke);
-        }
+        if (strokeDp > 0) d.setStroke(dp(strokeDp), stroke);
         return d;
     }
 
-    private StateListDrawable focusableBg(int normalFill, int pressedFill, int borderColor, int focusBorder, int radiusDp, int strokeDp) {
+    private StateListDrawable focusBg(int fill, int pressed, int border, int focusBorder, int radiusDp, int strokeDp) {
         StateListDrawable s = new StateListDrawable();
-        s.addState(new int[]{android.R.attr.state_pressed}, roundBg(pressedFill, focusBorder, Math.max(2, strokeDp + 1), radiusDp));
-        s.addState(new int[]{android.R.attr.state_focused}, roundBg(pressedFill, focusBorder, Math.max(3, strokeDp + 1), radiusDp));
-        s.addState(new int[]{}, roundBg(normalFill, borderColor, strokeDp, radiusDp));
+        s.addState(new int[]{android.R.attr.state_pressed}, roundBg(pressed, focusBorder, Math.max(2, strokeDp + 1), radiusDp));
+        s.addState(new int[]{android.R.attr.state_focused}, roundBg(pressed, focusBorder, Math.max(2, strokeDp + 1), radiusDp));
+        s.addState(new int[]{}, roundBg(fill, border, strokeDp, radiusDp));
         return s;
     }
 
-    private Button makeButton(int fill, int pressed, int border, int focusBorder, int textColor, int textSp, int radiusDp) {
+    private LinearLayout makeIconBtn(int iconRes, int fill, int pressed, int border, int textColor, int textSp, int radiusDp, int padH, int padV) {
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER);
+        row.setBackground(focusBg(fill, pressed, border, C_GOLD, radiusDp, 1));
+        row.setPadding(dp(padH), dp(padV), dp(padH), dp(padV));
+        row.setFocusable(true);
+        row.setClickable(true);
+        if (iconRes != 0) {
+            ImageView iv = new ImageView(this);
+            iv.setImageResource(iconRes);
+            LinearLayout.LayoutParams ilp = new LinearLayout.LayoutParams(dp(18), dp(18));
+            ilp.rightMargin = dp(6);
+            row.addView(iv, ilp);
+        }
+        TextView tv = new TextView(this);
+        tv.setTextColor(textColor);
+        tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, textSp);
+        tv.setTypeface(Typeface.DEFAULT_BOLD);
+        tv.setSingleLine(true);
+        row.addView(tv);
+        row.setTag(tv);
+        return row;
+    }
+
+    private Button makeBtn(int fill, int pressed, int border, int textColor, int textSp, int radiusDp) {
         Button b = new Button(this);
         b.setAllCaps(false);
         b.setTextColor(textColor);
         b.setTextSize(TypedValue.COMPLEX_UNIT_SP, textSp);
         b.setTypeface(Typeface.DEFAULT_BOLD);
-        b.setBackground(focusableBg(fill, pressed, border, focusBorder, radiusDp, 1));
-        b.setPadding(dp(16), dp(10), dp(16), dp(10));
+        b.setBackground(focusBg(fill, pressed, border, C_GOLD, radiusDp, 1));
+        b.setPadding(dp(14), dp(8), dp(14), dp(8));
         b.setFocusable(true);
         return b;
     }
 
-    private void buildUi() {
+    private View makeStatusDot(int color) {
+        View v = new View(this);
+        v.setBackground(roundBg(color, 0, 0, 6));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(9), dp(9));
+        v.setLayoutParams(lp);
+        return v;
+    }
+
+    // ==================== SHELL ====================
+
+    private void buildShell() {
         rootLayout = new LinearLayout(this);
         rootLayout.setOrientation(LinearLayout.VERTICAL);
         rootLayout.setBackgroundColor(C_BG);
 
-        buildHeader();
+        // Header
+        headerBar = new LinearLayout(this);
+        headerBar.setOrientation(LinearLayout.HORIZONTAL);
+        headerBar.setGravity(Gravity.CENTER_VERTICAL);
+        headerBar.setBackgroundColor(C_SURFACE);
+        headerBar.setPadding(dp(12), dp(8), dp(12), dp(8));
+        if (Build.VERSION.SDK_INT >= 17) headerBar.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
+
+        ImageView appIcon = new ImageView(this);
+        appIcon.setImageResource(R.mipmap.ic_launcher);
+        LinearLayout.LayoutParams iconLp = new LinearLayout.LayoutParams(dp(38), dp(38));
+        iconLp.rightMargin = dp(9);
+        headerBar.addView(appIcon, iconLp);
+
+        LinearLayout titleCol = new LinearLayout(this);
+        titleCol.setOrientation(LinearLayout.VERTICAL);
+        TextView txtTitle = new TextView(this);
+        txtTitle.setText(I18n.APP_NAME);
+        txtTitle.setTextColor(C_TEXT);
+        txtTitle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
+        txtTitle.setTypeface(Typeface.DEFAULT_BOLD);
+        txtTitle.setSingleLine(true);
+
+        txtSubtitle = new TextView(this);
+        txtSubtitle.setTextColor(C_MUTED);
+        txtSubtitle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 9);
+        txtSubtitle.setSingleLine(true);
+        txtSubtitle.setEllipsize(TextUtils.TruncateAt.END);
+
+        TextView txtEmail = new TextView(this);
+        txtEmail.setText(I18n.APP_EMAIL);
+        txtEmail.setTextColor(C_GOLD);
+        txtEmail.setTextSize(TypedValue.COMPLEX_UNIT_SP, 9);
+        txtEmail.setTypeface(Typeface.DEFAULT_BOLD);
+        txtEmail.setSingleLine(true);
+
+        titleCol.addView(txtTitle);
+        titleCol.addView(txtSubtitle);
+        titleCol.addView(txtEmail);
+        headerBar.addView(titleCol, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+        // Exit button
+        btnExit = makeIconBtn(R.drawable.ic_power, C_STOP_BG, C_STOP_ACTIVE, C_STOP_ACTIVE, C_STOP_FG, 11, 8, 10, 6);
+        txtExitBtn = (TextView) btnExit.getTag();
+        btnExit.setOnClickListener(v -> finish());
+        LinearLayout.LayoutParams exLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        exLp.leftMargin = dp(6);
+        headerBar.addView(btnExit, exLp);
+
+        // Quick connect button
+        btnQuick = makeIconBtn(R.drawable.ic_bolt, C_BTN_DARK, C_NAV_ACTIVE, C_BORDER, C_TEXT, 11, 8, 10, 6);
+        txtQuickBtn = (TextView) btnQuick.getTag();
+        btnQuick.setOnClickListener(v -> quickConnect());
+        LinearLayout.LayoutParams qLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        qLp.leftMargin = dp(6);
+        headerBar.addView(btnQuick, qLp);
+
+        // Network pill (shown in landscape header for compactness)
+        LinearLayout netWrap = new LinearLayout(this);
+        netWrap.setOrientation(LinearLayout.HORIZONTAL);
+        netWrap.setGravity(Gravity.CENTER_VERTICAL);
+        netWrap.setBackground(roundBg(C_NET_BG, C_NET_GREEN, 1, 14));
+        netWrap.setPadding(dp(10), dp(5), dp(10), dp(5));
+        netWrap.addView(makeStatusDot(C_NET_GREEN));
+        txtNetPill = new TextView(this);
+        txtNetPill.setTextColor(C_NET_FG);
+        txtNetPill.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10);
+        txtNetPill.setTypeface(Typeface.DEFAULT_BOLD);
+        txtNetPill.setSingleLine(true);
+        LinearLayout.LayoutParams npLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        npLp.leftMargin = dp(6);
+        netWrap.addView(txtNetPill, npLp);
+        LinearLayout.LayoutParams nwLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        nwLp.leftMargin = dp(6);
+        headerBar.addView(netWrap, nwLp);
+        netWrap.setVisibility(isLandscape() ? View.VISIBLE : View.GONE);
+        netWrap.setId(View.generateViewId());
+        headerBar.setTag(netWrap);
+
+        headerLine = new View(this);
+        headerLine.setBackgroundColor(C_LINE);
+
         rootLayout.addView(headerBar, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        rootLayout.addView(headerLine, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(1)));
 
+        // Body (nav sidebar + contentFrame)
+        bodyLayout = new LinearLayout(this);
         contentFrame = new FrameLayout(this);
-        rootLayout.addView(contentFrame, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+        buildNavBar();
+        arrangeBodyLayout();
 
-        buildHomeView();
-        buildReceiverView();
-        buildSenderView();
+        rootLayout.addView(bodyLayout, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
 
-        contentFrame.addView(viewHome, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-        contentFrame.addView(viewReceiver, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-        contentFrame.addView(viewSender, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        // Footer
+        footerLine = new View(this);
+        footerLine.setBackgroundColor(C_LINE);
+        footerBar = new LinearLayout(this);
+        footerBar.setOrientation(LinearLayout.HORIZONTAL);
+        footerBar.setGravity(Gravity.CENTER_VERTICAL);
+        footerBar.setBackgroundColor(C_SURFACE);
+        footerBar.setPadding(dp(14), dp(6), dp(14), dp(6));
+        if (Build.VERSION.SDK_INT >= 17) footerBar.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
+
+        txtFooterEmail = new TextView(this);
+        txtFooterEmail.setText(I18n.APP_EMAIL);
+        txtFooterEmail.setTextColor(C_GOLD);
+        txtFooterEmail.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10);
+        txtFooterEmail.setTypeface(Typeface.DEFAULT_BOLD);
+        footerBar.addView(txtFooterEmail, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+        txtFooter = new TextView(this);
+        txtFooter.setTextColor(C_MUTED);
+        txtFooter.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10);
+        txtFooter.setSingleLine(true);
+        txtFooter.setEllipsize(TextUtils.TruncateAt.END);
+        footerBar.addView(txtFooter);
+
+        rootLayout.addView(footerLine, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(1)));
+        rootLayout.addView(footerBar, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
         setContentView(rootLayout);
     }
 
-    private void buildHeader() {
-        headerBar = new LinearLayout(this);
-        headerBar.setOrientation(LinearLayout.HORIZONTAL);
-        headerBar.setGravity(Gravity.CENTER_VERTICAL);
-        headerBar.setBackgroundColor(C_HEADER);
-        headerBar.setPadding(dp(14), dp(8), dp(14), dp(8));
-        if (Build.VERSION.SDK_INT >= 17) {
-            headerBar.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
+    private void buildNavBar() {
+        navBar = new LinearLayout(this);
+        navBar.setBackgroundColor(C_SURFACE);
+        navBar.setPadding(dp(8), dp(10), dp(8), dp(10));
+        navLine = new View(this);
+        navLine.setBackgroundColor(C_LINE);
+
+        int[] iconsOff = {
+                R.drawable.nav_home, R.drawable.nav_send, R.drawable.nav_recv,
+                R.drawable.nav_devices, R.drawable.nav_settings
+        };
+        for (int i = 0; i < 5; i++) {
+            final int tab = i;
+            LinearLayout item = new LinearLayout(this);
+            item.setOrientation(LinearLayout.HORIZONTAL);
+            item.setGravity(Gravity.CENTER_VERTICAL);
+            item.setPadding(dp(12), dp(10), dp(12), dp(10));
+            item.setFocusable(true);
+            item.setClickable(true);
+            item.setOnClickListener(v -> showTab(tab));
+
+            ImageView iv = new ImageView(this);
+            iv.setImageResource(iconsOff[i]);
+            TextView tv = new TextView(this);
+            tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+            tv.setTypeface(Typeface.DEFAULT_BOLD);
+            tv.setSingleLine(true);
+
+            item.addView(iv, new LinearLayout.LayoutParams(dp(18), dp(18)));
+            LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            tlp.leftMargin = dp(8);
+            item.addView(tv, tlp);
+
+            navItems[i] = item;
+            navIcons[i] = iv;
+            navLabels[i] = tv;
+            navBar.addView(item);
+        }
+    }
+
+    private void arrangeBodyLayout() {
+        bodyLayout.removeAllViews();
+        boolean land = isLandscape();
+        Object netTag = headerBar.getTag();
+        if (netTag instanceof View) {
+            ((View) netTag).setVisibility(land ? View.VISIBLE : View.GONE);
         }
 
-        // Brand icon
-        ImageView icon = new ImageView(this);
-        icon.setImageResource(R.mipmap.ic_launcher);
-        LinearLayout.LayoutParams iconLp = new LinearLayout.LayoutParams(dp(42), dp(42));
-        iconLp.rightMargin = dp(10);
-        headerBar.addView(icon, iconLp);
-
-        // Title + gold owner name
-        LinearLayout titleCol = new LinearLayout(this);
-        titleCol.setOrientation(LinearLayout.VERTICAL);
-        txtHeaderTitle = new TextView(this);
-        txtHeaderTitle.setTextColor(C_TEXT);
-        txtHeaderTitle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
-        txtHeaderTitle.setTypeface(Typeface.DEFAULT_BOLD);
-        txtHeaderBrand = new TextView(this);
-        txtHeaderBrand.setTextColor(C_GOLD);
-        txtHeaderBrand.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
-        txtHeaderBrand.setTypeface(Typeface.DEFAULT_BOLD);
-        titleCol.addView(txtHeaderTitle);
-        titleCol.addView(txtHeaderBrand);
-        headerBar.addView(titleCol, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-
-        // Main menu button (hidden on Home)
-        btnHome = makeButton(C_PILL, C_BORDER, C_BORDER, C_GOLD, C_TEXT, 12, 8);
-        btnHome.setPadding(dp(12), dp(6), dp(12), dp(6));
-        btnHome.setOnClickListener(v -> showView(VIEW_HOME));
-        LinearLayout.LayoutParams homeLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        homeLp.rightMargin = dp(8);
-        headerBar.addView(btnHome, homeLp);
-
-        // Language pill group
-        LinearLayout langRow = new LinearLayout(this);
-        langRow.setOrientation(LinearLayout.HORIZONTAL);
-        btnLangAr = makeLangBtn("العربية", "ar");
-        btnLangEn = makeLangBtn("EN", "en");
-        btnLangFr = makeLangBtn("FR", "fr");
-        langRow.addView(btnLangAr, langBtnParams());
-        langRow.addView(btnLangEn, langBtnParams());
-        langRow.addView(btnLangFr, langBtnParams());
-        headerBar.addView(langRow);
+        if (land) {
+            bodyLayout.setOrientation(LinearLayout.HORIZONTAL);
+            navBar.setOrientation(LinearLayout.VERTICAL);
+            for (int i = 0; i < 5; i++) {
+                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                lp.bottomMargin = dp(6);
+                navItems[i].setLayoutParams(lp);
+                navItems[i].setGravity(I18n.isRtl(lang) ? Gravity.END | Gravity.CENTER_VERTICAL : Gravity.START | Gravity.CENTER_VERTICAL);
+            }
+            LinearLayout.LayoutParams sideLp = new LinearLayout.LayoutParams(dp(178), ViewGroup.LayoutParams.MATCH_PARENT);
+            LinearLayout.LayoutParams lineLp = new LinearLayout.LayoutParams(dp(1), ViewGroup.LayoutParams.MATCH_PARENT);
+            LinearLayout.LayoutParams contLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f);
+            if (I18n.isRtl(lang)) {
+                bodyLayout.addView(contentFrame, contLp);
+                bodyLayout.addView(navLine, lineLp);
+                bodyLayout.addView(navBar, sideLp);
+            } else {
+                bodyLayout.addView(navBar, sideLp);
+                bodyLayout.addView(navLine, lineLp);
+                bodyLayout.addView(contentFrame, contLp);
+            }
+        } else {
+            bodyLayout.setOrientation(LinearLayout.VERTICAL);
+            navBar.setOrientation(LinearLayout.HORIZONTAL);
+            for (int i = 0; i < 5; i++) {
+                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+                lp.leftMargin = dp(2);
+                lp.rightMargin = dp(2);
+                navItems[i].setLayoutParams(lp);
+                navItems[i].setPadding(dp(4), dp(8), dp(4), dp(8));
+                navItems[i].setGravity(Gravity.CENTER);
+                navLabels[i].setVisibility(View.GONE);
+            }
+            bodyLayout.addView(navBar, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+            bodyLayout.addView(navLine, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(1)));
+            bodyLayout.addView(contentFrame, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+        }
+        if (land) {
+            for (int i = 0; i < 5; i++) {
+                navItems[i].setPadding(dp(12), dp(10), dp(12), dp(10));
+                navLabels[i].setVisibility(View.VISIBLE);
+            }
+        }
     }
 
-    private LinearLayout.LayoutParams langBtnParams() {
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        lp.leftMargin = dp(4);
-        return lp;
+    private boolean isLandscape() {
+        return getResources().getConfiguration().orientation == Configuration.ORIENTATION_LANDSCAPE;
     }
 
-    private Button makeLangBtn(String label, String code) {
-        Button b = makeButton(C_PILL, C_ACCENT_DARK, C_BORDER, C_GOLD, C_TEXT, 11, 8);
-        b.setText(label);
-        b.setPadding(dp(10), dp(6), dp(10), dp(6));
-        b.setOnClickListener(v -> setLanguage(code));
-        return b;
+    // ==================== HOME PAGE ====================
+
+    private void buildHomePage() {
+        pageHome = new ScrollView(this);
+        pageHome.setFillViewport(true);
+        pageHome.setBackgroundColor(C_BG);
+
+        LinearLayout wrap = new LinearLayout(this);
+        wrap.setOrientation(LinearLayout.VERTICAL);
+        wrap.setPadding(dp(14), dp(14), dp(14), dp(14));
+
+        // Top 2 cards
+        homeTopRow = new LinearLayout(this);
+        homeTopRow.setOrientation(isLandscape() ? LinearLayout.HORIZONTAL : LinearLayout.VERTICAL);
+
+        // Send card (Blue)
+        LinearLayout sendCard = new LinearLayout(this);
+        sendCard.setOrientation(LinearLayout.VERTICAL);
+        sendCard.setGravity(Gravity.CENTER_HORIZONTAL);
+        sendCard.setBackground(roundBg(C_CARD, C_BLUE_BORDER, 2, 16));
+        sendCard.setPadding(dp(14), dp(16), dp(14), dp(14));
+
+        ImageView sendArt = new ImageView(this);
+        sendArt.setImageResource(R.drawable.ui_send_group);
+        sendCard.addView(sendArt, new LinearLayout.LayoutParams(dp(72), dp(72)));
+
+        txtHomeSendTitle = new TextView(this);
+        txtHomeSendTitle.setTextColor(C_TEXT);
+        txtHomeSendTitle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 17);
+        txtHomeSendTitle.setTypeface(Typeface.DEFAULT_BOLD);
+        txtHomeSendTitle.setPadding(0, dp(6), 0, dp(10));
+        sendCard.addView(txtHomeSendTitle);
+
+        LinearLayout pairRow = new LinearLayout(this);
+        pairRow.setOrientation(LinearLayout.HORIZONTAL);
+        pairRow.setGravity(Gravity.CENTER);
+        btnHomeStop = makeIconBtn(R.drawable.ic_stop, C_STOP_BG, C_STOP_ACTIVE, C_STOP_ACTIVE, C_STOP_FG, 12, 10, 14, 9);
+        txtHomeStop = (TextView) btnHomeStop.getTag();
+        btnHomeStop.setOnClickListener(v -> stopAndroidSender());
+        btnHomeStart = makeIconBtn(R.drawable.ic_signal, C_BLUE, C_BLUE_BORDER, C_BLUE_BORDER, Color.WHITE, 12, 10, 14, 9);
+        txtHomeStart = (TextView) btnHomeStart.getTag();
+        btnHomeStart.setOnClickListener(v -> startOrGoSend());
+        LinearLayout.LayoutParams p1 = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        p1.rightMargin = dp(6);
+        LinearLayout.LayoutParams p2 = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        p2.leftMargin = dp(6);
+        pairRow.addView(btnHomeStop, p1);
+        pairRow.addView(btnHomeStart, p2);
+        sendCard.addView(pairRow, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        // Destination pill
+        LinearLayout destPill = new LinearLayout(this);
+        destPill.setOrientation(LinearLayout.HORIZONTAL);
+        destPill.setGravity(Gravity.CENTER);
+        destPill.setBackground(focusBg(C_INPUT, C_NAV_ACTIVE, C_BORDER, C_GOLD, 10, 1));
+        destPill.setPadding(dp(12), dp(7), dp(12), dp(7));
+        destPill.setFocusable(true);
+        destPill.setOnClickListener(v -> showTab(TAB_SEND));
+        txtHomeDestLabel = new TextView(this);
+        txtHomeDestLabel.setTextColor(C_MUTED);
+        txtHomeDestLabel.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
+        txtHomeDestVal = new TextView(this);
+        txtHomeDestVal.setTextColor(C_TEXT);
+        txtHomeDestVal.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
+        txtHomeDestVal.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
+        destPill.addView(txtHomeDestLabel);
+        destPill.addView(txtHomeDestVal);
+        LinearLayout.LayoutParams dpLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        dpLp.topMargin = dp(10);
+        sendCard.addView(destPill, dpLp);
+
+        txtHomeSendMeta = new TextView(this);
+        txtHomeSendMeta.setTextColor(C_MUTED);
+        txtHomeSendMeta.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
+        txtHomeSendMeta.setPadding(0, dp(6), 0, 0);
+        sendCard.addView(txtHomeSendMeta);
+
+        // Receive card (Teal)
+        LinearLayout recvCard = new LinearLayout(this);
+        recvCard.setOrientation(LinearLayout.VERTICAL);
+        recvCard.setGravity(Gravity.CENTER_HORIZONTAL);
+        recvCard.setBackground(roundBg(C_CARD, C_TEAL_BORDER, 2, 16));
+        recvCard.setPadding(dp(14), dp(16), dp(14), dp(14));
+
+        ImageView recvArt = new ImageView(this);
+        recvArt.setImageResource(R.drawable.ui_cast_recv);
+        recvCard.addView(recvArt, new LinearLayout.LayoutParams(dp(72), dp(72)));
+
+        txtHomeRecvTitle = new TextView(this);
+        txtHomeRecvTitle.setTextColor(C_TEXT);
+        txtHomeRecvTitle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 17);
+        txtHomeRecvTitle.setTypeface(Typeface.DEFAULT_BOLD);
+        txtHomeRecvTitle.setPadding(0, dp(6), 0, dp(10));
+        recvCard.addView(txtHomeRecvTitle);
+
+        btnHomeRecv = makeIconBtn(0, C_TEAL, C_TEAL_BORDER, C_TEAL_BORDER, Color.WHITE, 13, 10, 20, 10);
+        txtHomeRecv = (TextView) btnHomeRecv.getTag();
+        btnHomeRecv.setOnClickListener(v -> showTab(TAB_RECV));
+        recvCard.addView(btnHomeRecv, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        txtHomeRecvMeta = new TextView(this);
+        txtHomeRecvMeta.setTextColor(C_MUTED);
+        txtHomeRecvMeta.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
+        txtHomeRecvMeta.setGravity(Gravity.CENTER);
+        txtHomeRecvMeta.setPadding(0, dp(12), 0, 0);
+        recvCard.addView(txtHomeRecvMeta);
+
+        homeTopRow.addView(sendCard);
+        homeTopRow.addView(recvCard);
+        layoutHomeTopCards(isLandscape());
+        wrap.addView(homeTopRow);
+
+        // Quick stream settings bar
+        LinearLayout qBar = new LinearLayout(this);
+        qBar.setOrientation(LinearLayout.HORIZONTAL);
+        qBar.setGravity(Gravity.CENTER_VERTICAL);
+        qBar.setBackground(roundBg(C_CARD, C_BORDER, 1, 12));
+        qBar.setPadding(dp(12), dp(8), dp(12), dp(8));
+        if (Build.VERSION.SDK_INT >= 17) qBar.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
+
+        btnQRes = makeIconBtn(0, C_INPUT, C_NAV_ACTIVE, C_BORDER, C_TEXT, 11, 8, 12, 6);
+        txtQRes = (TextView) btnQRes.getTag();
+        btnQRes.setOnClickListener(v -> cycleResolution());
+        btnQFps = makeIconBtn(0, C_INPUT, C_NAV_ACTIVE, C_BORDER, C_TEXT, 11, 8, 12, 6);
+        txtQFps = (TextView) btnQFps.getTag();
+        btnQFps.setOnClickListener(v -> cycleFps());
+
+        txtQSettingsLbl = new TextView(this);
+        txtQSettingsLbl.setTextColor(C_TEXT);
+        txtQSettingsLbl.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+        txtQSettingsLbl.setTypeface(Typeface.DEFAULT_BOLD);
+        qBar.addView(txtQSettingsLbl, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        LinearLayout.LayoutParams qrLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        qrLp.leftMargin = dp(8);
+        qBar.addView(btnQRes, qrLp);
+        LinearLayout.LayoutParams qfLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        qfLp.leftMargin = dp(8);
+        qBar.addView(btnQFps, qfLp);
+
+        LinearLayout.LayoutParams qbLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        qbLp.topMargin = dp(12);
+        wrap.addView(qBar, qbLp);
+
+        // Connected devices section
+        txtConnHdr = new TextView(this);
+        txtConnHdr.setTextColor(C_TEXT);
+        txtConnHdr.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+        txtConnHdr.setTypeface(Typeface.DEFAULT_BOLD);
+        LinearLayout.LayoutParams chLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        chLp.topMargin = dp(12);
+        chLp.bottomMargin = dp(6);
+        wrap.addView(txtConnHdr, chLp);
+
+        homeDevRow = new LinearLayout(this);
+        homeDevRow.setOrientation(isLandscape() ? LinearLayout.HORIZONTAL : LinearLayout.VERTICAL);
+
+        Object[] pcCard = makeDeviceCard(R.drawable.ic_monitor, C_NET_GREEN);
+        dotPc = (View) pcCard[1];
+        txtDevPcTitle = (TextView) pcCard[2];
+        txtDevPcSub = (TextView) pcCard[3];
+
+        Object[] phCard = makeDeviceCard(R.drawable.ic_phone, C_MUTED);
+        dotPhone = (View) phCard[1];
+        txtDevPhoneTitle = (TextView) phCard[2];
+        txtDevPhoneSub = (TextView) phCard[3];
+
+        Object[] prCard = makeDeviceCard(R.drawable.ic_projector, C_MUTED);
+        dotProj = (View) prCard[1];
+        txtDevProjTitle = (TextView) prCard[2];
+        txtDevProjSub = (TextView) prCard[3];
+
+        homeDevRow.addView((View) pcCard[0]);
+        homeDevRow.addView((View) phCard[0]);
+        homeDevRow.addView((View) prCard[0]);
+        layoutHomeDevCards(isLandscape());
+        wrap.addView(homeDevRow);
+
+        pageHome.addView(wrap);
     }
 
-    private void buildHomeView() {
-        viewHome = new ScrollView(this);
-        viewHome.setFillViewport(true);
-        viewHome.setBackgroundColor(C_BG);
+    private Object[] makeDeviceCard(int iconRes, int dotColor) {
+        LinearLayout card = new LinearLayout(this);
+        card.setOrientation(LinearLayout.HORIZONTAL);
+        card.setGravity(Gravity.CENTER_VERTICAL);
+        card.setBackground(roundBg(C_CARD, C_BORDER, 1, 12));
+        card.setPadding(dp(12), dp(10), dp(12), dp(10));
 
-        LinearLayout inner = new LinearLayout(this);
-        inner.setOrientation(LinearLayout.VERTICAL);
-        inner.setGravity(Gravity.CENTER_HORIZONTAL);
-        inner.setPadding(dp(20), dp(18), dp(20), dp(18));
+        View dot = makeStatusDot(dotColor);
+        card.addView(dot);
 
-        txtHomeHeading = new TextView(this);
-        txtHomeHeading.setTextColor(C_TEXT);
-        txtHomeHeading.setTextSize(TypedValue.COMPLEX_UNIT_SP, 22);
-        txtHomeHeading.setTypeface(Typeface.DEFAULT_BOLD);
-        txtHomeHeading.setGravity(Gravity.CENTER);
-        inner.addView(txtHomeHeading);
+        LinearLayout txtCol = new LinearLayout(this);
+        txtCol.setOrientation(LinearLayout.VERTICAL);
+        TextView t = new TextView(this);
+        t.setTextColor(C_TEXT);
+        t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+        t.setTypeface(Typeface.DEFAULT_BOLD);
+        t.setSingleLine(true);
+        TextView s = new TextView(this);
+        s.setTextColor(C_MUTED);
+        s.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10);
+        s.setSingleLine(true);
+        txtCol.addView(t);
+        txtCol.addView(s);
+        LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        tlp.leftMargin = dp(10);
+        tlp.rightMargin = dp(10);
+        card.addView(txtCol, tlp);
 
-        txtHomeSub = new TextView(this);
-        txtHomeSub.setTextColor(C_MUTED);
-        txtHomeSub.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
-        txtHomeSub.setGravity(Gravity.CENTER);
-        LinearLayout.LayoutParams subLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        subLp.topMargin = dp(6);
-        subLp.bottomMargin = dp(18);
-        inner.addView(txtHomeSub, subLp);
+        ImageView iv = new ImageView(this);
+        iv.setImageResource(iconRes);
+        card.addView(iv, new LinearLayout.LayoutParams(dp(26), dp(26)));
 
-        boolean landscape = getResources().getConfiguration().orientation == Configuration.ORIENTATION_LANDSCAPE;
-        cardsContainer = new LinearLayout(this);
-        cardsContainer.setOrientation(landscape ? LinearLayout.HORIZONTAL : LinearLayout.VERTICAL);
-        cardsContainer.setGravity(Gravity.CENTER);
-        LinearLayout.LayoutParams ccLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        inner.addView(cardsContainer, ccLp);
-
-        // Receiver Card (default primary on projector!)
-        LinearLayout recvCard = makeModeCard(C_EMERALD);
-        TextView recvIcon = new TextView(this);
-        recvIcon.setText("📥");
-        recvIcon.setTextSize(TypedValue.COMPLEX_UNIT_SP, 38);
-        recvIcon.setGravity(Gravity.CENTER);
-        recvCard.addView(recvIcon);
-
-        txtRecvCardTitle = new TextView(this);
-        txtRecvCardTitle.setTextColor(C_EMERALD);
-        txtRecvCardTitle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 18);
-        txtRecvCardTitle.setTypeface(Typeface.DEFAULT_BOLD);
-        txtRecvCardTitle.setGravity(Gravity.CENTER);
-        txtRecvCardTitle.setPadding(0, dp(8), 0, dp(6));
-        recvCard.addView(txtRecvCardTitle);
-
-        txtRecvCardDesc = new TextView(this);
-        txtRecvCardDesc.setTextColor(C_MUTED);
-        txtRecvCardDesc.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
-        txtRecvCardDesc.setGravity(Gravity.CENTER);
-        txtRecvCardDesc.setPadding(dp(8), 0, dp(8), dp(14));
-        recvCard.addView(txtRecvCardDesc);
-
-        btnOpenRecv = makeButton(C_EMERALD_DARK, C_EMERALD, C_EMERALD, C_GOLD, Color.WHITE, 14, 10);
-        btnOpenRecv.setOnClickListener(v -> showView(VIEW_RECEIVER));
-        recvCard.addView(btnOpenRecv, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-
-        // Sender Card
-        LinearLayout sendCard = makeModeCard(C_ACCENT);
-        TextView sendIcon = new TextView(this);
-        sendIcon.setText("📤");
-        sendIcon.setTextSize(TypedValue.COMPLEX_UNIT_SP, 38);
-        sendIcon.setGravity(Gravity.CENTER);
-        sendCard.addView(sendIcon);
-
-        txtSendCardTitle = new TextView(this);
-        txtSendCardTitle.setTextColor(C_ACCENT);
-        txtSendCardTitle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 18);
-        txtSendCardTitle.setTypeface(Typeface.DEFAULT_BOLD);
-        txtSendCardTitle.setGravity(Gravity.CENTER);
-        txtSendCardTitle.setPadding(0, dp(8), 0, dp(6));
-        sendCard.addView(txtSendCardTitle);
-
-        txtSendCardDesc = new TextView(this);
-        txtSendCardDesc.setTextColor(C_MUTED);
-        txtSendCardDesc.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
-        txtSendCardDesc.setGravity(Gravity.CENTER);
-        txtSendCardDesc.setPadding(dp(8), 0, dp(8), dp(14));
-        sendCard.addView(txtSendCardDesc);
-
-        btnOpenSend = makeButton(C_ACCENT_DARK, C_ACCENT, C_ACCENT, C_GOLD, Color.WHITE, 14, 10);
-        btnOpenSend.setOnClickListener(v -> showView(VIEW_SENDER));
-        sendCard.addView(btnOpenSend, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-
-        cardsContainer.addView(recvCard);
-        cardsContainer.addView(sendCard);
-        applyCardLayoutParams(landscape, recvCard, sendCard);
-
-        // Footer bar
-        txtHomeFooter = new TextView(this);
-        txtHomeFooter.setTextColor(C_MUTED);
-        txtHomeFooter.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
-        txtHomeFooter.setGravity(Gravity.CENTER);
-        LinearLayout.LayoutParams footLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        footLp.topMargin = dp(22);
-        inner.addView(txtHomeFooter, footLp);
-
-        viewHome.addView(inner);
+        return new Object[]{card, dot, t, s};
     }
 
-    private LinearLayout makeModeCard(int borderColor) {
+    private void layoutHomeTopCards(boolean land) {
+        homeTopRow.setOrientation(land ? LinearLayout.HORIZONTAL : LinearLayout.VERTICAL);
+        View c0 = homeTopRow.getChildAt(0);
+        View c1 = homeTopRow.getChildAt(1);
+        if (land) {
+            LinearLayout.LayoutParams l0 = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+            l0.rightMargin = dp(8);
+            LinearLayout.LayoutParams l1 = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+            l1.leftMargin = dp(8);
+            c0.setLayoutParams(l0);
+            c1.setLayoutParams(l1);
+        } else {
+            LinearLayout.LayoutParams l0 = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            l0.bottomMargin = dp(10);
+            LinearLayout.LayoutParams l1 = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            c0.setLayoutParams(l0);
+            c1.setLayoutParams(l1);
+        }
+    }
+
+    private void layoutHomeDevCards(boolean land) {
+        homeDevRow.setOrientation(land ? LinearLayout.HORIZONTAL : LinearLayout.VERTICAL);
+        for (int i = 0; i < 3; i++) {
+            View c = homeDevRow.getChildAt(i);
+            if (land) {
+                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+                if (i > 0) lp.leftMargin = dp(6);
+                if (i < 2) lp.rightMargin = dp(6);
+                c.setLayoutParams(lp);
+            } else {
+                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                if (i < 2) lp.bottomMargin = dp(8);
+                c.setLayoutParams(lp);
+            }
+        }
+    }
+
+    // ==================== SEND PAGE ====================
+
+    private void buildSendPage() {
+        pageSend = new ScrollView(this);
+        pageSend.setFillViewport(true);
+        pageSend.setBackgroundColor(C_BG);
+
+        LinearLayout outer = new LinearLayout(this);
+        outer.setOrientation(LinearLayout.VERTICAL);
+        outer.setPadding(dp(16), dp(16), dp(16), dp(16));
+
         LinearLayout card = new LinearLayout(this);
         card.setOrientation(LinearLayout.VERTICAL);
         card.setGravity(Gravity.CENTER_HORIZONTAL);
-        card.setBackground(roundBg(C_CARD, borderColor, 2, 16));
-        card.setPadding(dp(18), dp(22), dp(18), dp(20));
-        return card;
+        card.setBackground(roundBg(C_CARD, C_BLUE_BORDER, 2, 16));
+        card.setPadding(dp(18), dp(18), dp(18), dp(18));
+
+        txtSendPageTitle = new TextView(this);
+        txtSendPageTitle.setTextColor(C_TEXT);
+        txtSendPageTitle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 19);
+        txtSendPageTitle.setTypeface(Typeface.DEFAULT_BOLD);
+        card.addView(txtSendPageTitle);
+
+        txtSendDestLbl = new TextView(this);
+        txtSendDestLbl.setTextColor(C_MUTED);
+        txtSendDestLbl.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+        txtSendDestLbl.setPadding(0, dp(12), 0, dp(6));
+        card.addView(txtSendDestLbl);
+
+        LinearLayout ipRow = new LinearLayout(this);
+        ipRow.setOrientation(LinearLayout.HORIZONTAL);
+        ipRow.setGravity(Gravity.CENTER);
+        editTargetIp = new EditText(this);
+        editTargetIp.setText(prefs.getString("last_ip", ""));
+        editTargetIp.setTextColor(C_BLUE_BORDER);
+        editTargetIp.setHintTextColor(C_MUTED);
+        editTargetIp.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
+        editTargetIp.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
+        editTargetIp.setGravity(Gravity.CENTER);
+        editTargetIp.setSingleLine(true);
+        editTargetIp.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
+        editTargetIp.setBackground(focusBg(C_INPUT, C_INPUT, C_BORDER, C_BLUE_BORDER, 10, 1));
+        editTargetIp.setPadding(dp(12), dp(9), dp(12), dp(9));
+        LinearLayout.LayoutParams etLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        etLp.rightMargin = dp(8);
+        ipRow.addView(editTargetIp, etLp);
+
+        btnSendDiscover = makeBtn(C_BTN_DARK, C_NAV_ACTIVE, C_BORDER, C_TEXT, 12, 10);
+        btnSendDiscover.setOnClickListener(v -> runDiscovery(false));
+        ipRow.addView(btnSendDiscover);
+        card.addView(ipRow, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        txtSendDiscStatus = new TextView(this);
+        txtSendDiscStatus.setTextColor(C_MUTED);
+        txtSendDiscStatus.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
+        txtSendDiscStatus.setPadding(0, dp(6), 0, dp(4));
+        card.addView(txtSendDiscStatus);
+
+        sendChipsRow = new LinearLayout(this);
+        sendChipsRow.setOrientation(LinearLayout.VERTICAL);
+        sendChipsRow.setGravity(Gravity.CENTER);
+        card.addView(sendChipsRow, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        // Resolution & FPS buttons row
+        LinearLayout optRow = new LinearLayout(this);
+        optRow.setOrientation(LinearLayout.HORIZONTAL);
+        optRow.setGravity(Gravity.CENTER);
+        optRow.setPadding(0, dp(10), 0, dp(4));
+        txtSendResLbl = new TextView(this);
+        txtSendResLbl.setTextColor(C_MUTED);
+        txtSendResLbl.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+        btnSendRes = makeBtn(C_INPUT, C_NAV_ACTIVE, C_BORDER, C_TEXT, 12, 8);
+        btnSendRes.setOnClickListener(v -> cycleResolution());
+        txtSendFpsLbl = new TextView(this);
+        txtSendFpsLbl.setTextColor(C_MUTED);
+        txtSendFpsLbl.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+        btnSendFps = makeBtn(C_INPUT, C_NAV_ACTIVE, C_BORDER, C_TEXT, 12, 8);
+        btnSendFps.setOnClickListener(v -> cycleFps());
+        optRow.addView(txtSendResLbl);
+        LinearLayout.LayoutParams rblp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        rblp.leftMargin = dp(6);
+        rblp.rightMargin = dp(14);
+        optRow.addView(btnSendRes, rblp);
+        optRow.addView(txtSendFpsLbl);
+        LinearLayout.LayoutParams fblp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        fblp.leftMargin = dp(6);
+        optRow.addView(btnSendFps, fblp);
+        card.addView(optRow);
+
+        // Quality SeekBar
+        LinearLayout qRow = new LinearLayout(this);
+        qRow.setOrientation(LinearLayout.HORIZONTAL);
+        qRow.setPadding(0, dp(10), 0, dp(2));
+        txtSendQualityLbl = new TextView(this);
+        txtSendQualityLbl.setTextColor(C_TEXT);
+        txtSendQualityLbl.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+        txtSendQualityLbl.setTypeface(Typeface.DEFAULT_BOLD);
+        txtSendQualityVal = new TextView(this);
+        txtSendQualityVal.setTextColor(C_BLUE_BORDER);
+        txtSendQualityVal.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+        txtSendQualityVal.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
+        qRow.addView(txtSendQualityLbl, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        qRow.addView(txtSendQualityVal);
+        card.addView(qRow, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        seekQuality = new SeekBar(this);
+        seekQuality.setMax(65);
+        seekQuality.setProgress(Math.max(0, Math.min(65, ScreenCaptureService.quality - 30)));
+        txtSendQualityVal.setText((seekQuality.getProgress() + 30) + "%");
+        seekQuality.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            @Override
+            public void onProgressChanged(SeekBar sb, int p, boolean fromUser) {
+                int q = p + 30;
+                ScreenCaptureService.quality = q;
+                txtSendQualityVal.setText(q + "%");
+                prefs.edit().putInt("quality", q).apply();
+            }
+            @Override public void onStartTrackingTouch(SeekBar sb) {}
+            @Override public void onStopTrackingTouch(SeekBar sb) {}
+        });
+        card.addView(seekQuality, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        // Start / Stop button pair
+        LinearLayout br = new LinearLayout(this);
+        br.setOrientation(LinearLayout.HORIZONTAL);
+        br.setGravity(Gravity.CENTER);
+        br.setPadding(0, dp(16), 0, dp(6));
+        btnSendStop = makeIconBtn(R.drawable.ic_stop, C_STOP_BG, C_STOP_ACTIVE, C_STOP_ACTIVE, C_STOP_FG, 13, 10, 18, 11);
+        txtSendStopBtn = (TextView) btnSendStop.getTag();
+        btnSendStop.setOnClickListener(v -> stopAndroidSender());
+        btnSendStart = makeIconBtn(R.drawable.ic_signal, C_BLUE, C_BLUE_BORDER, C_BLUE_BORDER, Color.WHITE, 13, 10, 18, 11);
+        txtSendStartBtn = (TextView) btnSendStart.getTag();
+        btnSendStart.setOnClickListener(v -> startAndroidSender());
+        LinearLayout.LayoutParams s1 = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        s1.rightMargin = dp(8);
+        LinearLayout.LayoutParams s2 = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        s2.leftMargin = dp(8);
+        br.addView(btnSendStop, s1);
+        br.addView(btnSendStart, s2);
+        card.addView(br, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        txtSendStatus = new TextView(this);
+        txtSendStatus.setTextColor(C_MUTED);
+        txtSendStatus.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+        txtSendStatus.setTypeface(Typeface.DEFAULT_BOLD);
+        txtSendStatus.setGravity(Gravity.CENTER);
+        txtSendStatus.setPadding(0, dp(8), 0, 0);
+        card.addView(txtSendStatus);
+
+        outer.addView(card, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        pageSend.addView(outer);
     }
 
-    private void applyCardLayoutParams(boolean landscape, View recvCard, View sendCard) {
-        cardsContainer.setOrientation(landscape ? LinearLayout.HORIZONTAL : LinearLayout.VERTICAL);
-        if (landscape) {
-            LinearLayout.LayoutParams lp1 = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-            lp1.rightMargin = dp(10);
-            LinearLayout.LayoutParams lp2 = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-            lp2.leftMargin = dp(10);
-            recvCard.setLayoutParams(lp1);
-            sendCard.setLayoutParams(lp2);
-        } else {
-            LinearLayout.LayoutParams lp1 = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            lp1.bottomMargin = dp(14);
-            LinearLayout.LayoutParams lp2 = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            recvCard.setLayoutParams(lp1);
-            sendCard.setLayoutParams(lp2);
-        }
-    }
+    // ==================== RECEIVE PAGE ====================
 
-    private void buildReceiverView() {
-        viewReceiver = new FrameLayout(this);
-        viewReceiver.setBackgroundColor(Color.BLACK);
+    private void buildRecvPage() {
+        pageRecv = new FrameLayout(this);
+        pageRecv.setBackgroundColor(Color.BLACK);
 
         imgStream = new ImageView(this);
         imgStream.setScaleType(ImageView.ScaleType.FIT_CENTER);
         imgStream.setOnClickListener(v -> {
             if (recvStreaming) toggleFloatingMenu();
         });
-        viewReceiver.addView(imgStream, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        pageRecv.addView(imgStream, matchParent());
 
-        // Waiting card centered
         recvWaitCard = new LinearLayout(this);
         recvWaitCard.setOrientation(LinearLayout.VERTICAL);
         recvWaitCard.setGravity(Gravity.CENTER_HORIZONTAL);
-        recvWaitCard.setBackground(roundBg(C_CARD, C_EMERALD, 2, 18));
-        recvWaitCard.setPadding(dp(26), dp(26), dp(26), dp(26));
+        recvWaitCard.setBackground(roundBg(C_CARD, C_TEAL_BORDER, 2, 18));
+        recvWaitCard.setPadding(dp(26), dp(24), dp(26), dp(24));
+
+        ImageView art = new ImageView(this);
+        art.setImageResource(R.drawable.ui_cast_recv);
+        recvWaitCard.addView(art, new LinearLayout.LayoutParams(dp(64), dp(64)));
 
         txtRecvWaitTitle = new TextView(this);
-        txtRecvWaitTitle.setTextColor(C_EMERALD);
-        txtRecvWaitTitle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 21);
+        txtRecvWaitTitle.setTextColor(C_TEAL_BORDER);
+        txtRecvWaitTitle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 19);
         txtRecvWaitTitle.setTypeface(Typeface.DEFAULT_BOLD);
         txtRecvWaitTitle.setGravity(Gravity.CENTER);
+        txtRecvWaitTitle.setPadding(0, dp(10), 0, dp(8));
         recvWaitCard.addView(txtRecvWaitTitle);
 
         txtRecvWaitHint = new TextView(this);
         txtRecvWaitHint.setTextColor(C_MUTED);
-        txtRecvWaitHint.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
+        txtRecvWaitHint.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
         txtRecvWaitHint.setGravity(Gravity.CENTER);
-        txtRecvWaitHint.setPadding(0, dp(10), 0, dp(18));
+        txtRecvWaitHint.setPadding(0, 0, 0, dp(14));
         recvWaitCard.addView(txtRecvWaitHint);
 
         txtRecvIpBig = new TextView(this);
-        txtRecvIpBig.setTextColor(C_ACCENT);
-        txtRecvIpBig.setTextSize(TypedValue.COMPLEX_UNIT_SP, 30);
+        txtRecvIpBig.setTextColor(C_BLUE_BORDER);
+        txtRecvIpBig.setTextSize(TypedValue.COMPLEX_UNIT_SP, 28);
         txtRecvIpBig.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
         txtRecvIpBig.setGravity(Gravity.CENTER);
         recvWaitCard.addView(txtRecvIpBig);
 
         txtRecvMeta = new TextView(this);
         txtRecvMeta.setTextColor(C_GOLD);
-        txtRecvMeta.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
+        txtRecvMeta.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
         txtRecvMeta.setTypeface(Typeface.DEFAULT_BOLD);
         txtRecvMeta.setGravity(Gravity.CENTER);
-        txtRecvMeta.setPadding(0, dp(10), 0, dp(8));
+        txtRecvMeta.setPadding(0, dp(8), 0, dp(6));
         recvWaitCard.addView(txtRecvMeta);
 
         txtOverlayHint = new TextView(this);
@@ -453,277 +951,399 @@ public class MainActivity extends Activity {
         txtOverlayHint.setGravity(Gravity.CENTER);
         recvWaitCard.addView(txtOverlayHint);
 
-        FrameLayout.LayoutParams waitLp = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER);
-        waitLp.leftMargin = dp(20);
-        waitLp.rightMargin = dp(20);
-        viewReceiver.addView(recvWaitCard, waitLp);
+        FrameLayout.LayoutParams wlp = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER);
+        wlp.leftMargin = dp(20);
+        wlp.rightMargin = dp(20);
+        pageRecv.addView(recvWaitCard, wlp);
 
-        // Floating main-menu button (shown briefly when tapping/OK during live stream)
-        btnFloatingHome = makeButton(Color.parseColor("#CC0F172A"), C_ACCENT_DARK, C_ACCENT, C_GOLD, C_TEXT, 13, 12);
+        btnFloatingHome = makeBtn(Color.parseColor("#CC121C30"), C_BLUE, C_TEAL_BORDER, C_TEXT, 12, 10);
         btnFloatingHome.setVisibility(View.GONE);
-        btnFloatingHome.setOnClickListener(v -> showView(VIEW_HOME));
-        FrameLayout.LayoutParams flLp = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP | Gravity.END);
-        flLp.topMargin = dp(18);
-        flLp.rightMargin = dp(18);
-        viewReceiver.addView(btnFloatingHome, flLp);
+        btnFloatingHome.setOnClickListener(v -> showTab(TAB_HOME));
+        FrameLayout.LayoutParams flp = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP | Gravity.END);
+        flp.topMargin = dp(16);
+        flp.rightMargin = dp(16);
+        pageRecv.addView(btnFloatingHome, flp);
     }
 
-    private void buildSenderView() {
-        viewSender = new ScrollView(this);
-        viewSender.setFillViewport(true);
-        viewSender.setBackgroundColor(C_BG);
+    // ==================== DEVICES PAGE ====================
 
-        LinearLayout outer = new LinearLayout(this);
-        outer.setOrientation(LinearLayout.VERTICAL);
-        outer.setGravity(Gravity.CENTER_HORIZONTAL);
-        outer.setPadding(dp(20), dp(18), dp(20), dp(18));
+    private void buildDevicesPage() {
+        pageDevices = new ScrollView(this);
+        pageDevices.setFillViewport(true);
+        pageDevices.setBackgroundColor(C_BG);
 
-        LinearLayout card = new LinearLayout(this);
-        card.setOrientation(LinearLayout.VERTICAL);
-        card.setGravity(Gravity.CENTER_HORIZONTAL);
-        card.setBackground(roundBg(C_CARD, C_BORDER, 2, 16));
-        card.setPadding(dp(22), dp(20), dp(22), dp(20));
+        LinearLayout wrap = new LinearLayout(this);
+        wrap.setOrientation(LinearLayout.VERTICAL);
+        wrap.setPadding(dp(16), dp(16), dp(16), dp(16));
 
-        txtSendHeading = new TextView(this);
-        txtSendHeading.setTextColor(C_ACCENT);
-        txtSendHeading.setTextSize(TypedValue.COMPLEX_UNIT_SP, 20);
-        txtSendHeading.setTypeface(Typeface.DEFAULT_BOLD);
-        txtSendHeading.setGravity(Gravity.CENTER);
-        card.addView(txtSendHeading);
+        LinearLayout hdr = new LinearLayout(this);
+        hdr.setOrientation(LinearLayout.HORIZONTAL);
+        hdr.setGravity(Gravity.CENTER_VERTICAL);
+        txtDevPageTitle = new TextView(this);
+        txtDevPageTitle.setTextColor(C_TEXT);
+        txtDevPageTitle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 18);
+        txtDevPageTitle.setTypeface(Typeface.DEFAULT_BOLD);
+        hdr.addView(txtDevPageTitle, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        btnDevRefresh = makeBtn(C_BLUE, C_BLUE_BORDER, C_BLUE_BORDER, Color.WHITE, 12, 10);
+        btnDevRefresh.setOnClickListener(v -> runDiscovery(false));
+        hdr.addView(btnDevRefresh);
+        wrap.addView(hdr);
 
-        txtTargetIpLabel = new TextView(this);
-        txtTargetIpLabel.setTextColor(C_TEXT);
-        txtTargetIpLabel.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
-        txtTargetIpLabel.setTypeface(Typeface.DEFAULT_BOLD);
-        txtTargetIpLabel.setGravity(Gravity.CENTER);
-        txtTargetIpLabel.setPadding(0, dp(14), 0, dp(6));
-        card.addView(txtTargetIpLabel);
+        txtDevPageHint = new TextView(this);
+        txtDevPageHint.setTextColor(C_MUTED);
+        txtDevPageHint.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+        txtDevPageHint.setPadding(0, dp(6), 0, dp(12));
+        wrap.addView(txtDevPageHint);
 
-        // Input + Discover button row
-        LinearLayout inputRow = new LinearLayout(this);
-        inputRow.setOrientation(LinearLayout.HORIZONTAL);
-        inputRow.setGravity(Gravity.CENTER);
+        devListContainer = new LinearLayout(this);
+        devListContainer.setOrientation(LinearLayout.VERTICAL);
+        wrap.addView(devListContainer);
+        pageDevices.addView(wrap);
+    }
 
-        editTargetIp = new EditText(this);
-        editTargetIp.setText(prefs.getString("last_ip", ""));
-        editTargetIp.setTextColor(C_ACCENT);
-        editTargetIp.setHintTextColor(C_MUTED);
-        editTargetIp.setTextSize(TypedValue.COMPLEX_UNIT_SP, 17);
-        editTargetIp.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
-        editTargetIp.setGravity(Gravity.CENTER);
-        editTargetIp.setSingleLine(true);
-        editTargetIp.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
-        editTargetIp.setBackground(focusableBg(C_HEADER, C_HEADER, C_BORDER, C_ACCENT, 10, 2));
-        editTargetIp.setPadding(dp(12), dp(10), dp(12), dp(10));
-        LinearLayout.LayoutParams etLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-        etLp.rightMargin = dp(10);
-        inputRow.addView(editTargetIp, etLp);
+    // ==================== SETTINGS PAGE ====================
 
-        btnDiscover = makeButton(C_ACCENT, C_ACCENT_DARK, C_ACCENT, C_GOLD, Color.parseColor("#0B1120"), 13, 10);
-        btnDiscover.setOnClickListener(v -> runDiscovery());
-        inputRow.addView(btnDiscover);
-        card.addView(inputRow, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+    private void buildSettingsPage() {
+        pageSettings = new ScrollView(this);
+        pageSettings.setFillViewport(true);
+        pageSettings.setBackgroundColor(C_BG);
 
-        txtDiscStatus = new TextView(this);
-        txtDiscStatus.setTextColor(C_MUTED);
-        txtDiscStatus.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
-        txtDiscStatus.setGravity(Gravity.CENTER);
-        txtDiscStatus.setPadding(0, dp(8), 0, dp(4));
-        card.addView(txtDiscStatus);
+        LinearLayout wrap = new LinearLayout(this);
+        wrap.setOrientation(LinearLayout.VERTICAL);
+        wrap.setPadding(dp(16), dp(16), dp(16), dp(16));
 
-        chipsRow = new LinearLayout(this);
-        chipsRow.setOrientation(LinearLayout.VERTICAL);
-        chipsRow.setGravity(Gravity.CENTER);
-        card.addView(chipsRow, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        LinearLayout setCard = new LinearLayout(this);
+        setCard.setOrientation(LinearLayout.VERTICAL);
+        setCard.setBackground(roundBg(C_CARD, C_BORDER, 1, 14));
+        setCard.setPadding(dp(18), dp(16), dp(18), dp(16));
 
-        // Quality SeekBar
-        LinearLayout qRow = new LinearLayout(this);
-        qRow.setOrientation(LinearLayout.HORIZONTAL);
-        qRow.setPadding(0, dp(12), 0, dp(4));
-        txtQualityLabel = new TextView(this);
-        txtQualityLabel.setTextColor(C_TEXT);
-        txtQualityLabel.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
-        txtQualityLabel.setTypeface(Typeface.DEFAULT_BOLD);
-        txtQualityVal = new TextView(this);
-        txtQualityVal.setTextColor(C_ACCENT);
-        txtQualityVal.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
-        txtQualityVal.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
-        qRow.addView(txtQualityLabel, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        qRow.addView(txtQualityVal);
-        card.addView(qRow, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        txtSetTitle = new TextView(this);
+        txtSetTitle.setTextColor(C_TEXT);
+        txtSetTitle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 17);
+        txtSetTitle.setTypeface(Typeface.DEFAULT_BOLD);
+        setCard.addView(txtSetTitle);
 
-        seekQuality = new SeekBar(this);
-        seekQuality.setMax(65); // 30..95
-        seekQuality.setProgress(Math.max(0, Math.min(65, ScreenCaptureService.quality - 30)));
-        txtQualityVal.setText((seekQuality.getProgress() + 30) + "%");
-        seekQuality.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
-            @Override
-            public void onProgressChanged(SeekBar sb, int p, boolean fromUser) {
-                int q = p + 30;
-                ScreenCaptureService.quality = q;
-                txtQualityVal.setText(q + "%");
-                prefs.edit().putInt("quality", q).apply();
-            }
-            @Override public void onStartTrackingTouch(SeekBar sb) {}
-            @Override public void onStopTrackingTouch(SeekBar sb) {}
-        });
-        card.addView(seekQuality, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        txtSetLangLbl = new TextView(this);
+        txtSetLangLbl.setTextColor(C_MUTED);
+        txtSetLangLbl.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+        txtSetLangLbl.setPadding(0, dp(12), 0, dp(6));
+        setCard.addView(txtSetLangLbl);
 
-        // Scale SeekBar
-        LinearLayout sRow = new LinearLayout(this);
-        sRow.setOrientation(LinearLayout.HORIZONTAL);
-        sRow.setPadding(0, dp(10), 0, dp(4));
-        txtScaleLabel = new TextView(this);
-        txtScaleLabel.setTextColor(C_TEXT);
-        txtScaleLabel.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
-        txtScaleLabel.setTypeface(Typeface.DEFAULT_BOLD);
-        txtScaleVal = new TextView(this);
-        txtScaleVal.setTextColor(C_ACCENT);
-        txtScaleVal.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
-        txtScaleVal.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
-        sRow.addView(txtScaleLabel, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        sRow.addView(txtScaleVal);
-        card.addView(sRow, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        LinearLayout lr = new LinearLayout(this);
+        lr.setOrientation(LinearLayout.HORIZONTAL);
+        btnLangAr = makeBtn(C_INPUT, C_NAV_ACTIVE, C_BORDER, C_TEXT, 12, 8);
+        btnLangAr.setText("العربية");
+        btnLangAr.setOnClickListener(v -> setLanguage("ar"));
+        btnLangEn = makeBtn(C_INPUT, C_NAV_ACTIVE, C_BORDER, C_TEXT, 12, 8);
+        btnLangEn.setText("English");
+        btnLangEn.setOnClickListener(v -> setLanguage("en"));
+        btnLangFr = makeBtn(C_INPUT, C_NAV_ACTIVE, C_BORDER, C_TEXT, 12, 8);
+        btnLangFr.setText("Français");
+        btnLangFr.setOnClickListener(v -> setLanguage("fr"));
+        LinearLayout.LayoutParams lbLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        lbLp.rightMargin = dp(6);
+        LinearLayout.LayoutParams lbLp2 = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        lbLp2.leftMargin = dp(3);
+        lbLp2.rightMargin = dp(3);
+        LinearLayout.LayoutParams lbLp3 = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        lbLp3.leftMargin = dp(6);
+        lr.addView(btnLangAr, lbLp);
+        lr.addView(btnLangEn, lbLp2);
+        lr.addView(btnLangFr, lbLp3);
+        setCard.addView(lr, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
-        seekScale = new SeekBar(this);
-        seekScale.setMax(70); // 30..100
-        seekScale.setProgress(Math.max(0, Math.min(70, ScreenCaptureService.scalePercent - 30)));
-        txtScaleVal.setText((seekScale.getProgress() + 30) + "%");
-        seekScale.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
-            @Override
-            public void onProgressChanged(SeekBar sb, int p, boolean fromUser) {
-                int sc = p + 30;
-                ScreenCaptureService.scalePercent = sc;
-                txtScaleVal.setText(sc + "%");
-                prefs.edit().putInt("scale", sc).apply();
-            }
-            @Override public void onStartTrackingTouch(SeekBar sb) {}
-            @Override public void onStopTrackingTouch(SeekBar sb) {}
-        });
-        card.addView(seekScale, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        LinearLayout defRow = new LinearLayout(this);
+        defRow.setOrientation(LinearLayout.HORIZONTAL);
+        defRow.setGravity(Gravity.CENTER_VERTICAL);
+        defRow.setPadding(0, dp(14), 0, 0);
+        txtSetResLbl = new TextView(this);
+        txtSetResLbl.setTextColor(C_MUTED);
+        txtSetResLbl.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+        btnSetRes = makeBtn(C_INPUT, C_NAV_ACTIVE, C_BORDER, C_TEXT, 12, 8);
+        btnSetRes.setOnClickListener(v -> cycleResolution());
+        txtSetFpsLbl = new TextView(this);
+        txtSetFpsLbl.setTextColor(C_MUTED);
+        txtSetFpsLbl.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+        btnSetFps = makeBtn(C_INPUT, C_NAV_ACTIVE, C_BORDER, C_TEXT, 12, 8);
+        btnSetFps.setOnClickListener(v -> cycleFps());
+        defRow.addView(txtSetResLbl);
+        LinearLayout.LayoutParams srlp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        srlp.leftMargin = dp(6);
+        srlp.rightMargin = dp(14);
+        defRow.addView(btnSetRes, srlp);
+        defRow.addView(txtSetFpsLbl);
+        LinearLayout.LayoutParams sflp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        sflp.leftMargin = dp(6);
+        defRow.addView(btnSetFps, sflp);
+        setCard.addView(defRow);
+        wrap.addView(setCard);
 
-        // Start/Stop button
-        btnStartSend = makeButton(C_ACCENT_DARK, C_ACCENT, C_ACCENT, C_GOLD, Color.WHITE, 16, 12);
-        btnStartSend.setPadding(dp(24), dp(12), dp(24), dp(12));
-        btnStartSend.setOnClickListener(v -> toggleAndroidSender());
-        LinearLayout.LayoutParams startLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        startLp.topMargin = dp(18);
-        card.addView(btnStartSend, startLp);
+        // About Card
+        LinearLayout aboutCard = new LinearLayout(this);
+        aboutCard.setOrientation(LinearLayout.VERTICAL);
+        aboutCard.setGravity(Gravity.CENTER_HORIZONTAL);
+        aboutCard.setBackground(roundBg(C_CARD, C_BLUE_BORDER, 1, 14));
+        aboutCard.setPadding(dp(18), dp(18), dp(18), dp(18));
+        LinearLayout.LayoutParams acLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        acLp.topMargin = dp(14);
 
-        txtSendStatus = new TextView(this);
-        txtSendStatus.setTextColor(C_MUTED);
-        txtSendStatus.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
-        txtSendStatus.setTypeface(Typeface.DEFAULT_BOLD);
-        txtSendStatus.setGravity(Gravity.CENTER);
-        txtSendStatus.setPadding(0, dp(10), 0, 0);
-        card.addView(txtSendStatus);
+        txtAboutTitle = new TextView(this);
+        txtAboutTitle.setTextColor(C_TEXT);
+        txtAboutTitle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
+        txtAboutTitle.setTypeface(Typeface.DEFAULT_BOLD);
+        aboutCard.addView(txtAboutTitle);
 
-        outer.addView(card, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-        viewSender.addView(outer);
+        ImageView abIcon = new ImageView(this);
+        abIcon.setImageResource(R.mipmap.ic_launcher);
+        LinearLayout.LayoutParams ailp = new LinearLayout.LayoutParams(dp(80), dp(80));
+        ailp.topMargin = dp(10);
+        ailp.bottomMargin = dp(8);
+        aboutCard.addView(abIcon, ailp);
+
+        TextView abName = new TextView(this);
+        abName.setText(I18n.APP_NAME);
+        abName.setTextColor(C_TEXT);
+        abName.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
+        abName.setTypeface(Typeface.DEFAULT_BOLD);
+        aboutCard.addView(abName);
+
+        TextView abEmail = new TextView(this);
+        abEmail.setText(I18n.APP_EMAIL);
+        abEmail.setTextColor(C_GOLD);
+        abEmail.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+        abEmail.setTypeface(Typeface.DEFAULT_BOLD);
+        abEmail.setPadding(0, dp(4), 0, dp(8));
+        aboutCard.addView(abEmail);
+
+        txtAboutMeta = new TextView(this);
+        txtAboutMeta.setTextColor(C_MUTED);
+        txtAboutMeta.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
+        txtAboutMeta.setGravity(Gravity.CENTER);
+        aboutCard.addView(txtAboutMeta);
+
+        wrap.addView(aboutCard, acLp);
+        pageSettings.addView(wrap);
+    }
+
+    // ==================== STATE & LANGUAGE ====================
+
+    private void cycleResolution() {
+        int cur = ScreenCaptureService.targetResHeight;
+        int next = (cur == 720) ? 1080 : (cur == 1080 ? 0 : 720);
+        ScreenCaptureService.targetResHeight = next;
+        prefs.edit().putInt("res", next).apply();
+        refreshStreamUi();
+    }
+
+    private void cycleFps() {
+        int cur = ScreenCaptureService.targetFps;
+        int next = (cur == 15) ? 20 : (cur == 20 ? 30 : 15);
+        ScreenCaptureService.targetFps = next;
+        prefs.edit().putInt("fps", next).apply();
+        refreshStreamUi();
+    }
+
+    private String resLabel() {
+        int r = ScreenCaptureService.targetResHeight;
+        return r == 720 ? "720p HD" : (r == 1080 ? "1080p Full HD" : I18n.get(lang, "res_original"));
     }
 
     private void setLanguage(String newLang) {
         lang = newLang;
         prefs.edit().putString("lang", lang).apply();
+        arrangeBodyLayout();
         applyLanguage();
     }
 
-    private void styleLangPill(Button b, boolean active) {
-        if (active) {
-            b.setBackground(focusableBg(C_ACCENT, C_ACCENT_DARK, C_ACCENT, C_GOLD, 8, 1));
-            b.setTextColor(Color.parseColor("#0B1120"));
-        } else {
-            b.setBackground(focusableBg(C_PILL, C_BORDER, C_BORDER, C_GOLD, 8, 1));
-            b.setTextColor(C_TEXT);
+    private void applyLanguage() {
+        txtSubtitle.setText(I18n.get(lang, "subtitle"));
+        txtExitBtn.setText(I18n.get(lang, "exit"));
+        txtQuickBtn.setText(I18n.get(lang, "quick_connect"));
+        List<String> ips = getLocalIpv4List();
+        String mainIp = ips.isEmpty() ? "—" : ips.get(0);
+        txtNetPill.setText(I18n.get(lang, ips.isEmpty() ? "net_none" : "net_ok") + " • " + mainIp);
+
+        String[] navKeys = {"nav_home", "nav_send", "nav_recv", "nav_devices", "nav_settings"};
+        for (int i = 0; i < 5; i++) {
+            navLabels[i].setText(I18n.get(lang, navKeys[i]));
+        }
+        refreshNavStyles();
+
+        txtHomeSendTitle.setText(I18n.get(lang, "send_title"));
+        txtHomeRecvTitle.setText(I18n.get(lang, "recv_title"));
+        txtHomeDestLabel.setText(I18n.get(lang, "destination") + ": ");
+        txtHomeRecv.setText(I18n.get(lang, "start_recv"));
+        txtQSettingsLbl.setText(I18n.get(lang, "quick_settings") + ":");
+        txtConnHdr.setText(I18n.get(lang, "connected_devices"));
+        txtConnHdr.setGravity(I18n.isRtl(lang) ? Gravity.END : Gravity.START);
+
+        txtSendPageTitle.setText(I18n.get(lang, "send_title"));
+        txtSendDestLbl.setText(I18n.get(lang, "destination") + ":");
+        editTargetIp.setHint(I18n.get(lang, "dest_hint"));
+        btnSendDiscover.setText(I18n.get(lang, "discover_btn"));
+        txtSendResLbl.setText(I18n.get(lang, "resolution") + ":");
+        txtSendFpsLbl.setText(I18n.get(lang, "stream_speed") + ":");
+        txtSendQualityLbl.setText(I18n.get(lang, "quality") + ":");
+
+        txtRecvWaitTitle.setText(I18n.get(lang, "recv_waiting_title"));
+        txtRecvWaitHint.setText(I18n.get(lang, "recv_waiting_hint"));
+        txtRecvIpBig.setText(localIpsText());
+        txtRecvMeta.setText(I18n.get(lang, "device_label") + ": " + deviceModel() + "  •  " + I18n.get(lang, "port") + ": " + STREAM_PORT);
+        txtOverlayHint.setText(I18n.get(lang, "overlay_hint"));
+        btnFloatingHome.setText(I18n.get(lang, "back_home"));
+
+        txtDevPageTitle.setText(I18n.get(lang, "devices_title"));
+        txtDevPageHint.setText(I18n.get(lang, "devices_hint"));
+        btnDevRefresh.setText(I18n.get(lang, "refresh"));
+        renderDevicesList();
+
+        txtSetTitle.setText(I18n.get(lang, "settings_title"));
+        txtSetLangLbl.setText(I18n.get(lang, "language"));
+        txtSetResLbl.setText(I18n.get(lang, "resolution") + ":");
+        txtSetFpsLbl.setText(I18n.get(lang, "stream_speed") + ":");
+        txtAboutTitle.setText(I18n.get(lang, "about"));
+        txtAboutMeta.setText(I18n.get(lang, "version") + ": " + I18n.APP_VERSION
+                + "\n" + I18n.get(lang, "device_label") + ": " + deviceModel()
+                + "\n" + I18n.get(lang, "ip_label") + ": " + localIpsText());
+
+        styleLangBtn(btnLangAr, "ar".equals(lang));
+        styleLangBtn(btnLangEn, "en".equals(lang));
+        styleLangBtn(btnLangFr, "fr".equals(lang));
+
+        txtFooter.setText(I18n.get(lang, "version") + " " + I18n.APP_VERSION + "  •  " + I18n.APP_NAME + "  •  " + I18n.get(lang, "footer_ready"));
+
+        refreshStreamUi();
+        refreshDeviceCards();
+    }
+
+    private void styleLangBtn(Button b, boolean active) {
+        b.setBackground(focusBg(active ? C_BLUE : C_INPUT, C_NAV_ACTIVE, active ? C_BLUE_BORDER : C_BORDER, C_GOLD, 8, 1));
+        b.setTextColor(active ? Color.WHITE : C_TEXT);
+    }
+
+    private void refreshNavStyles() {
+        int[] on = {R.drawable.nav_home_on, R.drawable.nav_send_on, R.drawable.nav_recv_on, R.drawable.nav_devices_on, R.drawable.nav_settings_on};
+        int[] off = {R.drawable.nav_home, R.drawable.nav_send, R.drawable.nav_recv, R.drawable.nav_devices, R.drawable.nav_settings};
+        for (int i = 0; i < 5; i++) {
+            boolean active = i == currentTab;
+            navItems[i].setBackground(focusBg(active ? C_NAV_ACTIVE : C_SURFACE, C_NAV_ACTIVE, active ? C_BORDER : C_SURFACE, C_GOLD, 10, active ? 1 : 0));
+            navIcons[i].setImageResource(active ? on[i] : off[i]);
+            navLabels[i].setTextColor(active ? C_TEXT : C_MUTED);
         }
     }
 
-    private void applyLanguage() {
-        txtHeaderTitle.setText(I18n.get(lang, "app_title"));
-        txtHeaderBrand.setText(I18n.get(lang, "brand_badge"));
-        btnHome.setText(I18n.get(lang, "home_menu"));
-        btnFloatingHome.setText(I18n.get(lang, "home_menu"));
-
-        styleLangPill(btnLangAr, "ar".equals(lang));
-        styleLangPill(btnLangEn, "en".equals(lang));
-        styleLangPill(btnLangFr, "fr".equals(lang));
-
-        // Home
-        txtHomeHeading.setText(I18n.get(lang, "home_heading"));
-        txtHomeSub.setText(I18n.get(lang, "home_subheading"));
-        txtRecvCardTitle.setText(I18n.get(lang, "recv_card_title"));
-        txtRecvCardDesc.setText(I18n.get(lang, "recv_card_desc"));
-        btnOpenRecv.setText(I18n.get(lang, "recv_card_btn"));
-        txtSendCardTitle.setText(I18n.get(lang, "send_card_title"));
-        txtSendCardDesc.setText(I18n.get(lang, "send_card_desc"));
-        btnOpenSend.setText(I18n.get(lang, "send_card_btn"));
-        txtHomeFooter.setText(
-                I18n.get(lang, "device_label") + ": " + deviceModel()
-                        + "   •   " + I18n.get(lang, "ip_label") + ": " + localIpsText()
-                        + "\n" + I18n.get(lang, "footer_tip")
-        );
-
-        // Receiver
-        txtRecvWaitTitle.setText(I18n.get(lang, "waiting_title"));
-        txtRecvWaitHint.setText(I18n.get(lang, "waiting_hint"));
-        txtRecvIpBig.setText(localIpsText());
-        txtRecvMeta.setText(I18n.get(lang, "device_label") + ": " + deviceModel()
-                + "   •   " + I18n.get(lang, "port_label") + ": " + STREAM_PORT);
-        txtOverlayHint.setText(I18n.get(lang, "overlay_hint"));
-
-        // Sender
-        txtSendHeading.setText(I18n.get(lang, "send_card_title"));
-        txtTargetIpLabel.setText(I18n.get(lang, "target_ip_label"));
-        editTargetIp.setHint(I18n.get(lang, "target_ip_hint"));
-        btnDiscover.setText(I18n.get(lang, "discover_btn"));
-        txtQualityLabel.setText(I18n.get(lang, "quality_label"));
-        txtScaleLabel.setText(I18n.get(lang, "scale_label"));
-        refreshSenderStatus();
-    }
-
-    private void showView(int target) {
-        if (currentView == VIEW_RECEIVER && target != VIEW_RECEIVER) {
+    private void showTab(int tab) {
+        if (currentTab == TAB_RECV && tab != TAB_RECV) {
             stopReceiver();
             hideFloatingMenu();
         }
-        currentView = target;
-        viewHome.setVisibility(target == VIEW_HOME ? View.VISIBLE : View.GONE);
-        viewReceiver.setVisibility(target == VIEW_RECEIVER ? View.VISIBLE : View.GONE);
-        viewSender.setVisibility(target == VIEW_SENDER ? View.VISIBLE : View.GONE);
+        currentTab = tab;
+        pageHome.setVisibility(tab == TAB_HOME ? View.VISIBLE : View.GONE);
+        pageSend.setVisibility(tab == TAB_SEND ? View.VISIBLE : View.GONE);
+        pageRecv.setVisibility(tab == TAB_RECV ? View.VISIBLE : View.GONE);
+        pageDevices.setVisibility(tab == TAB_DEVICES ? View.VISIBLE : View.GONE);
+        pageSettings.setVisibility(tab == TAB_SETTINGS ? View.VISIBLE : View.GONE);
 
-        headerBar.setVisibility(target == VIEW_RECEIVER && recvStreaming ? View.GONE : View.VISIBLE);
-        btnHome.setVisibility(target == VIEW_HOME ? View.GONE : View.VISIBLE);
+        boolean fullRecv = (tab == TAB_RECV && recvStreaming);
+        setChromeVisibility(!fullRecv);
+        refreshNavStyles();
 
-        if (target == VIEW_HOME) {
-            btnOpenRecv.requestFocus();
-        } else if (target == VIEW_RECEIVER) {
+        if (tab == TAB_RECV) {
             txtRecvIpBig.setText(localIpsText());
-            txtRecvWaitTitle.setText(I18n.get(lang, "waiting_title"));
+            txtRecvWaitTitle.setText(I18n.get(lang, "recv_waiting_title"));
             recvWaitCard.setVisibility(View.VISIBLE);
             imgStream.setImageDrawable(null);
             startReceiver();
-        } else if (target == VIEW_SENDER) {
-            refreshSenderStatus();
-            runDiscovery();
+        } else if (tab == TAB_DEVICES) {
+            runDiscovery(false);
         }
+        refreshStreamUi();
+        refreshDeviceCards();
     }
 
-    private void toggleFloatingMenu() {
-        if (btnFloatingHome.getVisibility() == View.VISIBLE) {
-            hideFloatingMenu();
+    private void setChromeVisibility(boolean visible) {
+        int v = visible ? View.VISIBLE : View.GONE;
+        headerBar.setVisibility(v);
+        headerLine.setVisibility(v);
+        navBar.setVisibility(v);
+        navLine.setVisibility(v);
+        footerBar.setVisibility(v);
+        footerLine.setVisibility(v);
+    }
+
+    private void refreshStreamUi() {
+        boolean sending = ScreenCaptureService.isRunning;
+        String rl = resLabel();
+        String fl = ScreenCaptureService.targetFps + " FPS";
+        txtQRes.setText(rl);
+        txtQFps.setText(fl);
+        btnSendRes.setText(rl);
+        btnSendFps.setText(fl);
+        btnSetRes.setText(rl);
+        btnSetFps.setText(fl);
+
+        String savedIp = editTargetIp.getText().toString().trim();
+        txtHomeDestVal.setText(savedIp.isEmpty() ? "—" : savedIp);
+        txtHomeSendMeta.setText(I18n.get(lang, "resolution") + ": " + rl);
+
+        txtHomeStart.setText(I18n.get(lang, sending ? "state_sending" : "start_stream"));
+        txtSendStartBtn.setText(I18n.get(lang, sending ? "state_sending" : "start_stream"));
+        txtHomeStop.setText(I18n.get(lang, "stop_stream"));
+        txtSendStopBtn.setText(I18n.get(lang, "stop_stream"));
+        btnHomeStop.setBackground(focusBg(sending ? C_STOP_ACTIVE : C_STOP_BG, C_STOP_ACTIVE, C_STOP_ACTIVE, C_GOLD, 10, 1));
+        btnSendStop.setBackground(focusBg(sending ? C_STOP_ACTIVE : C_STOP_BG, C_STOP_ACTIVE, C_STOP_ACTIVE, C_GOLD, 10, 1));
+        txtHomeStop.setTextColor(sending ? Color.WHITE : C_STOP_FG);
+        txtSendStopBtn.setTextColor(sending ? Color.WHITE : C_STOP_FG);
+
+        txtHomeRecvMeta.setText(I18n.get(lang, "port") + ": " + STREAM_PORT + "  •  " + I18n.get(lang, "waiting_conn"));
+
+        if ("connecting".equals(senderState)) {
+            txtSendStatus.setTextColor(C_GOLD);
+            txtSendStatus.setText(I18n.get(lang, "status_connecting"));
+        } else if ("streaming".equals(senderState)) {
+            txtSendStatus.setTextColor(C_NET_GREEN);
+            txtSendStatus.setText(I18n.get(lang, "status_streaming") + " (" + senderDetail + ")");
+        } else if ("stopped".equals(senderState)) {
+            txtSendStatus.setTextColor(C_MUTED);
+            txtSendStatus.setText(I18n.get(lang, "status_stopped"));
+        } else if ("perm_denied".equals(senderState)) {
+            txtSendStatus.setTextColor(C_STOP_FG);
+            txtSendStatus.setText(I18n.get(lang, "status_perm_denied"));
+        } else if ("missing_ip".equals(senderState)) {
+            txtSendStatus.setTextColor(C_GOLD);
+            txtSendStatus.setText(I18n.get(lang, "err_missing_ip"));
+        } else if ("error".equals(senderState)) {
+            txtSendStatus.setTextColor(C_STOP_FG);
+            txtSendStatus.setText(I18n.get(lang, "status_error") + " " + senderDetail);
         } else {
-            btnFloatingHome.setVisibility(View.VISIBLE);
-            btnFloatingHome.requestFocus();
-            uiHandler.removeCallbacks(hideOverlayTask);
-            uiHandler.postDelayed(hideOverlayTask, 4000);
+            txtSendStatus.setTextColor(C_MUTED);
+            txtSendStatus.setText(I18n.get(lang, "status_ready"));
         }
     }
 
-    private void hideFloatingMenu() {
-        uiHandler.removeCallbacks(hideOverlayTask);
-        if (btnFloatingHome != null) {
-            btnFloatingHome.setVisibility(View.GONE);
+    private void refreshDeviceCards() {
+        List<String> ips = getLocalIpv4List();
+        String myIp = ips.isEmpty() ? "—" : ips.get(0);
+        txtDevPcTitle.setText(I18n.get(lang, "this_device"));
+        txtDevPcSub.setText(deviceModel() + " • " + myIp);
+        dotPc.setBackground(roundBg(C_NET_GREEN, 0, 0, 6));
+
+        String phoneIp = null, projIp = null;
+        for (Map.Entry<String, String> e : discovered.entrySet()) {
+            String low = e.getValue().toLowerCase();
+            if (projIp == null && (low.contains("x7") || low.contains("proj") || low.contains("tv") || low.contains("box"))) {
+                projIp = e.getKey();
+            } else if (phoneIp == null) {
+                phoneIp = e.getKey();
+            }
         }
+        txtDevPhoneTitle.setText(I18n.get(lang, "smartphone"));
+        txtDevPhoneSub.setText(phoneIp != null ? I18n.get(lang, "state_ready") + " • " + phoneIp : I18n.get(lang, "state_ready"));
+        dotPhone.setBackground(roundBg(phoneIp != null ? C_BLUE_BORDER : C_MUTED, 0, 0, 6));
+
+        txtDevProjTitle.setText(I18n.get(lang, "projector"));
+        txtDevProjSub.setText(projIp != null ? I18n.get(lang, "state_ready") + " • " + projIp : I18n.get(lang, "state_ready"));
+        dotProj.setBackground(roundBg(projIp != null ? C_BLUE_BORDER : C_MUTED, 0, 0, 6));
     }
 
     // ==================== RECEIVER ENGINE ====================
@@ -732,11 +1352,8 @@ public class MainActivity extends Activity {
         stopReceiver();
         recvRunning = true;
         recvStreaming = false;
-
-        recvTcpThread = new Thread(this::serveTcp, "X7RecvTcp");
-        recvUdpThread = new Thread(this::serveUdp, "X7RecvUdp");
-        recvTcpThread.start();
-        recvUdpThread.start();
+        new Thread(this::serveTcp, "NourRecvTcp").start();
+        new Thread(this::serveUdp, "NourRecvUdp").start();
     }
 
     private void stopReceiver() {
@@ -744,19 +1361,13 @@ public class MainActivity extends Activity {
         recvStreaming = false;
         Socket cs = activeClientSocket;
         activeClientSocket = null;
-        if (cs != null) {
-            try { cs.close(); } catch (Exception ignored) {}
-        }
+        if (cs != null) try { cs.close(); } catch (Exception ignored) {}
         ServerSocket ss = activeServerSocket;
         activeServerSocket = null;
-        if (ss != null) {
-            try { ss.close(); } catch (Exception ignored) {}
-        }
+        if (ss != null) try { ss.close(); } catch (Exception ignored) {}
         DatagramSocket ds = activeUdpSocket;
         activeUdpSocket = null;
-        if (ds != null) {
-            try { ds.close(); } catch (Exception ignored) {}
-        }
+        if (ds != null) try { ds.close(); } catch (Exception ignored) {}
     }
 
     private void serveTcp() {
@@ -775,8 +1386,8 @@ public class MainActivity extends Activity {
                         DataInputStream in = new DataInputStream(new BufferedInputStream(s.getInputStream(), 1 << 16));
                         recvStreaming = true;
                         uiHandler.post(() -> {
-                            if (currentView == VIEW_RECEIVER) {
-                                headerBar.setVisibility(View.GONE);
+                            if (currentTab == TAB_RECV) {
+                                setChromeVisibility(false);
                                 recvWaitCard.setVisibility(View.GONE);
                                 hideFloatingMenu();
                             }
@@ -787,9 +1398,7 @@ public class MainActivity extends Activity {
                             byte[] data = new byte[len];
                             in.readFully(data);
                             final Bitmap bm = BitmapFactory.decodeByteArray(data, 0, len);
-                            if (bm != null) {
-                                uiHandler.post(() -> imgStream.setImageBitmap(bm));
-                            }
+                            if (bm != null) uiHandler.post(() -> imgStream.setImageBitmap(bm));
                         }
                     } catch (IOException ignored) {
                     } finally {
@@ -798,11 +1407,11 @@ public class MainActivity extends Activity {
                         recvStreaming = false;
                         if (recvRunning) {
                             uiHandler.post(() -> {
-                                if (currentView == VIEW_RECEIVER) {
+                                if (currentTab == TAB_RECV) {
                                     hideFloatingMenu();
-                                    headerBar.setVisibility(View.VISIBLE);
+                                    setChromeVisibility(true);
                                     imgStream.setImageDrawable(null);
-                                    txtRecvWaitTitle.setText(I18n.get(lang, "disconnected_title"));
+                                    txtRecvWaitTitle.setText(I18n.get(lang, "recv_disconnected"));
                                     txtRecvIpBig.setText(localIpsText());
                                     recvWaitCard.setVisibility(View.VISIBLE);
                                 }
@@ -814,9 +1423,7 @@ public class MainActivity extends Activity {
                 if (!recvRunning) break;
                 try { Thread.sleep(800); } catch (InterruptedException ie) { break; }
             } finally {
-                if (ss != null) {
-                    try { ss.close(); } catch (Exception ignored) {}
-                }
+                if (ss != null) try { ss.close(); } catch (Exception ignored) {}
                 if (activeServerSocket == ss) activeServerSocket = null;
             }
         }
@@ -844,21 +1451,70 @@ public class MainActivity extends Activity {
                 if (!recvRunning) break;
                 try { Thread.sleep(800); } catch (InterruptedException ie) { break; }
             } finally {
-                if (ds != null) {
-                    try { ds.close(); } catch (Exception ignored) {}
-                }
+                if (ds != null) try { ds.close(); } catch (Exception ignored) {}
                 if (activeUdpSocket == ds) activeUdpSocket = null;
             }
         }
     }
 
-    // ==================== SENDER ENGINE ====================
+    // ==================== SENDER & DISCOVERY ====================
 
-    private void runDiscovery() {
-        txtDiscStatus.setTextColor(C_ACCENT);
-        txtDiscStatus.setText(I18n.get(lang, "discovering"));
-        chipsRow.removeAllViews();
+    private void quickConnect() {
+        String ip = editTargetIp.getText().toString().trim();
+        if (!ip.isEmpty()) {
+            startAndroidSender();
+        } else {
+            quickConnectPending = true;
+            runDiscovery(false);
+        }
+    }
 
+    private void startOrGoSend() {
+        String ip = editTargetIp.getText().toString().trim();
+        if (ip.isEmpty()) {
+            showTab(TAB_SEND);
+            return;
+        }
+        startAndroidSender();
+    }
+
+    private void startAndroidSender() {
+        if (ScreenCaptureService.isRunning) return;
+        String ip = editTargetIp.getText().toString().trim();
+        if (ip.isEmpty()) {
+            senderState = "missing_ip";
+            showTab(TAB_SEND);
+            refreshStreamUi();
+            return;
+        }
+        pendingTargetIp = ip;
+        prefs.edit().putString("last_ip", ip).apply();
+        MediaProjectionManager mpm = (MediaProjectionManager) getSystemService(Context.MEDIA_PROJECTION_SERVICE);
+        if (mpm == null) {
+            senderState = "error";
+            senderDetail = "MediaProjection unavailable";
+            refreshStreamUi();
+            return;
+        }
+        startActivityForResult(mpm.createScreenCaptureIntent(), REQ_MEDIA_PROJECTION);
+    }
+
+    private void stopAndroidSender() {
+        if (ScreenCaptureService.isRunning) {
+            stopService(new Intent(this, ScreenCaptureService.class));
+        }
+        senderState = "stopped";
+        senderDetail = "";
+        refreshStreamUi();
+        refreshDeviceCards();
+    }
+
+    private void runDiscovery(boolean silent) {
+        if (!silent) {
+            txtSendDiscStatus.setTextColor(C_BLUE_BORDER);
+            txtSendDiscStatus.setText(I18n.get(lang, "discovering"));
+            txtDevPageHint.setText(I18n.get(lang, "discovering"));
+        }
         new Thread(() -> {
             Map<String, String> found = new LinkedHashMap<>();
             List<String> targets = broadcastTargets();
@@ -869,7 +1525,7 @@ public class MainActivity extends Activity {
                 u.setSoTimeout(350);
                 byte[] probe = "X7DISCOVER".getBytes("UTF-8");
                 byte[] buf = new byte[256];
-                long end = System.currentTimeMillis() + 2400L;
+                long end = System.currentTimeMillis() + 2200L;
                 long nextSend = 0L;
                 while (System.currentTimeMillis() < end) {
                     long now = System.currentTimeMillis();
@@ -888,80 +1544,125 @@ public class MainActivity extends Activity {
                         if (text.startsWith("X7RECEIVER")) {
                             String name = "Receiver";
                             int idx = text.indexOf('|');
-                            if (idx >= 0 && idx + 1 < text.length()) {
-                                name = text.substring(idx + 1).trim();
-                            }
+                            if (idx >= 0 && idx + 1 < text.length()) name = text.substring(idx + 1).trim();
                             String ip = resp.getAddress().getHostAddress();
-                            if (!found.containsKey(ip)) {
-                                found.put(ip, name);
-                            }
+                            if (!found.containsKey(ip)) found.put(ip, name);
                         }
                     } catch (SocketTimeoutException ignored) {}
                 }
             } catch (Exception ignored) {
             } finally {
-                if (u != null) {
-                    try { u.close(); } catch (Exception ignored) {}
-                }
+                if (u != null) try { u.close(); } catch (Exception ignored) {}
             }
             uiHandler.post(() -> onDiscoveryDone(found));
-        }, "X7Discover").start();
+        }, "NourDiscover").start();
     }
 
     private void onDiscoveryDone(Map<String, String> found) {
-        chipsRow.removeAllViews();
+        discovered.clear();
+        discovered.putAll(found);
+        sendChipsRow.removeAllViews();
+
         if (found.isEmpty()) {
-            txtDiscStatus.setTextColor(C_MUTED);
-            txtDiscStatus.setText(I18n.get(lang, "no_devices"));
-            return;
+            txtSendDiscStatus.setTextColor(C_MUTED);
+            txtSendDiscStatus.setText(I18n.get(lang, "no_devices"));
+            txtDevPageHint.setText(I18n.get(lang, "no_devices"));
+        } else {
+            txtSendDiscStatus.setTextColor(C_NET_GREEN);
+            txtSendDiscStatus.setText(I18n.get(lang, "found_devices"));
+            txtDevPageHint.setText(I18n.get(lang, "devices_hint"));
+            if (editTargetIp.getText().toString().trim().isEmpty()) {
+                String first = found.keySet().iterator().next();
+                editTargetIp.setText(first);
+                prefs.edit().putString("last_ip", first).apply();
+            }
+            for (Map.Entry<String, String> e : found.entrySet()) {
+                final String ip = e.getKey();
+                Button chip = makeBtn(C_INPUT, C_BLUE, C_BORDER, C_TEXT, 11, 8);
+                chip.setText(e.getValue() + "  (" + ip + ")");
+                chip.setOnClickListener(v -> {
+                    editTargetIp.setText(ip);
+                    prefs.edit().putString("last_ip", ip).apply();
+                    refreshStreamUi();
+                });
+                LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                clp.topMargin = dp(6);
+                sendChipsRow.addView(chip, clp);
+            }
         }
-        txtDiscStatus.setTextColor(C_EMERALD);
-        txtDiscStatus.setText(I18n.get(lang, "found_devices"));
-        if (editTargetIp.getText().toString().trim().isEmpty()) {
-            String firstIp = found.keySet().iterator().next();
-            editTargetIp.setText(firstIp);
-            prefs.edit().putString("last_ip", firstIp).apply();
-        }
-        for (Map.Entry<String, String> entry : found.entrySet()) {
-            final String ip = entry.getKey();
-            final String name = entry.getValue();
-            Button chip = makeButton(C_PILL, C_ACCENT_DARK, C_BORDER, C_GOLD, C_TEXT, 12, 10);
-            chip.setText(name + "  (" + ip + ")");
-            chip.setOnClickListener(v -> {
-                editTargetIp.setText(ip);
-                prefs.edit().putString("last_ip", ip).apply();
-            });
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            lp.topMargin = dp(6);
-            chipsRow.addView(chip, lp);
+        renderDevicesList();
+        refreshDeviceCards();
+        refreshStreamUi();
+
+        if (quickConnectPending) {
+            quickConnectPending = false;
+            if (!found.isEmpty()) {
+                startAndroidSender();
+            } else {
+                showTab(TAB_SEND);
+            }
         }
     }
 
-    private void toggleAndroidSender() {
-        if (ScreenCaptureService.isRunning) {
-            stopService(new Intent(this, ScreenCaptureService.class));
-            senderState = "stopped";
-            senderDetail = "";
-            refreshSenderStatus();
+    private void renderDevicesList() {
+        devListContainer.removeAllViews();
+        if (discovered.isEmpty()) {
+            TextView empty = new TextView(this);
+            empty.setText(I18n.get(lang, "no_devices"));
+            empty.setTextColor(C_MUTED);
+            empty.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+            empty.setGravity(Gravity.CENTER);
+            empty.setPadding(0, dp(24), 0, dp(24));
+            devListContainer.addView(empty);
             return;
         }
-        String ip = editTargetIp.getText().toString().trim();
-        if (ip.isEmpty()) {
-            senderState = "missing_ip";
-            senderDetail = "";
-            refreshSenderStatus();
-            return;
+        for (Map.Entry<String, String> e : discovered.entrySet()) {
+            final String ip = e.getKey();
+            String name = e.getValue();
+            boolean isProj = name.toLowerCase().contains("x7") || name.toLowerCase().contains("proj") || name.toLowerCase().contains("tv");
+
+            LinearLayout row = new LinearLayout(this);
+            row.setOrientation(LinearLayout.HORIZONTAL);
+            row.setGravity(Gravity.CENTER_VERTICAL);
+            row.setBackground(roundBg(C_CARD, C_BORDER, 1, 12));
+            row.setPadding(dp(12), dp(10), dp(12), dp(10));
+
+            ImageView iv = new ImageView(this);
+            iv.setImageResource(isProj ? R.drawable.ic_projector : R.drawable.ic_phone);
+            row.addView(iv, new LinearLayout.LayoutParams(dp(28), dp(28)));
+
+            LinearLayout col = new LinearLayout(this);
+            col.setOrientation(LinearLayout.VERTICAL);
+            TextView nt = new TextView(this);
+            nt.setText(name);
+            nt.setTextColor(C_TEXT);
+            nt.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+            nt.setTypeface(Typeface.DEFAULT_BOLD);
+            TextView it = new TextView(this);
+            it.setText(ip);
+            it.setTextColor(C_BLUE_BORDER);
+            it.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
+            it.setTypeface(Typeface.MONOSPACE);
+            col.addView(nt);
+            col.addView(it);
+            LinearLayout.LayoutParams colp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+            colp.leftMargin = dp(10);
+            colp.rightMargin = dp(10);
+            row.addView(col, colp);
+
+            Button pick = makeBtn(C_BLUE, C_BLUE_BORDER, C_BLUE_BORDER, Color.WHITE, 11, 8);
+            pick.setText(I18n.get(lang, "select_device"));
+            pick.setOnClickListener(v -> {
+                editTargetIp.setText(ip);
+                prefs.edit().putString("last_ip", ip).apply();
+                showTab(TAB_HOME);
+            });
+            row.addView(pick);
+
+            LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            rlp.bottomMargin = dp(8);
+            devListContainer.addView(row, rlp);
         }
-        pendingTargetIp = ip;
-        prefs.edit().putString("last_ip", ip).apply();
-        MediaProjectionManager mpm = (MediaProjectionManager) getSystemService(Context.MEDIA_PROJECTION_SERVICE);
-        if (mpm == null) {
-            senderState = "error";
-            senderDetail = "MediaProjection unavailable";
-            refreshSenderStatus();
-            return;
-        }
-        startActivityForResult(mpm.createScreenCaptureIntent(), REQ_MEDIA_PROJECTION);
     }
 
     @Override
@@ -974,53 +1675,31 @@ public class MainActivity extends Activity {
                 svc.putExtra(ScreenCaptureService.EXTRA_RESULT_DATA, data);
                 svc.putExtra(ScreenCaptureService.EXTRA_TARGET_IP, pendingTargetIp);
                 svc.putExtra(ScreenCaptureService.EXTRA_LANG, lang);
-                if (Build.VERSION.SDK_INT >= 26) {
-                    startForegroundService(svc);
-                } else {
-                    startService(svc);
-                }
+                if (Build.VERSION.SDK_INT >= 26) startForegroundService(svc);
+                else startService(svc);
                 senderState = "connecting";
                 senderDetail = pendingTargetIp;
             } else {
                 senderState = "perm_denied";
                 senderDetail = "";
             }
-            refreshSenderStatus();
+            refreshStreamUi();
         }
     }
 
-    private void refreshSenderStatus() {
-        boolean running = ScreenCaptureService.isRunning;
-        if (running) {
-            btnStartSend.setText(I18n.get(lang, "stop_send"));
-            btnStartSend.setBackground(focusableBg(C_DANGER, Color.parseColor("#B91C1C"), C_DANGER, C_GOLD, 12, 1));
-        } else {
-            btnStartSend.setText(I18n.get(lang, "start_send"));
-            btnStartSend.setBackground(focusableBg(C_ACCENT_DARK, C_ACCENT, C_ACCENT, C_GOLD, 12, 1));
+    private void toggleFloatingMenu() {
+        if (btnFloatingHome.getVisibility() == View.VISIBLE) hideFloatingMenu();
+        else {
+            btnFloatingHome.setVisibility(View.VISIBLE);
+            btnFloatingHome.requestFocus();
+            uiHandler.removeCallbacks(hideOverlayTask);
+            uiHandler.postDelayed(hideOverlayTask, 4000);
         }
+    }
 
-        if ("connecting".equals(senderState)) {
-            txtSendStatus.setTextColor(C_GOLD);
-            txtSendStatus.setText(I18n.get(lang, "status_connecting"));
-        } else if ("streaming".equals(senderState)) {
-            txtSendStatus.setTextColor(C_EMERALD);
-            txtSendStatus.setText(I18n.get(lang, "status_streaming") + " (" + senderDetail + ")");
-        } else if ("stopped".equals(senderState)) {
-            txtSendStatus.setTextColor(C_MUTED);
-            txtSendStatus.setText(I18n.get(lang, "status_stopped"));
-        } else if ("perm_denied".equals(senderState)) {
-            txtSendStatus.setTextColor(C_DANGER);
-            txtSendStatus.setText(I18n.get(lang, "status_perm_denied"));
-        } else if ("missing_ip".equals(senderState)) {
-            txtSendStatus.setTextColor(C_GOLD);
-            txtSendStatus.setText(I18n.get(lang, "err_missing_ip"));
-        } else if ("error".equals(senderState)) {
-            txtSendStatus.setTextColor(C_DANGER);
-            txtSendStatus.setText(I18n.get(lang, "status_error") + " " + senderDetail);
-        } else {
-            txtSendStatus.setTextColor(C_MUTED);
-            txtSendStatus.setText(I18n.get(lang, "status_ready"));
-        }
+    private void hideFloatingMenu() {
+        uiHandler.removeCallbacks(hideOverlayTask);
+        if (btnFloatingHome != null) btnFloatingHome.setVisibility(View.GONE);
     }
 
     // ==================== HELPERS ====================
@@ -1037,9 +1716,7 @@ public class MainActivity extends Activity {
                 for (InetAddress addr : Collections.list(nif.getInetAddresses())) {
                     if (!addr.isLoopbackAddress() && addr instanceof Inet4Address) {
                         String ip = addr.getHostAddress();
-                        if (ip != null && !out.contains(ip)) {
-                            out.add(ip);
-                        }
+                        if (ip != null && !out.contains(ip)) out.add(ip);
                     }
                 }
             }
@@ -1074,18 +1751,15 @@ public class MainActivity extends Activity {
     @Override
     public void onConfigurationChanged(Configuration newConfig) {
         super.onConfigurationChanged(newConfig);
-        if (cardsContainer != null && cardsContainer.getChildCount() == 2) {
-            applyCardLayoutParams(
-                    newConfig.orientation == Configuration.ORIENTATION_LANDSCAPE,
-                    cardsContainer.getChildAt(0),
-                    cardsContainer.getChildAt(1)
-            );
-        }
+        boolean land = newConfig.orientation == Configuration.ORIENTATION_LANDSCAPE;
+        arrangeBodyLayout();
+        layoutHomeTopCards(land);
+        layoutHomeDevCards(land);
     }
 
     @Override
     public boolean onKeyDown(int keyCode, KeyEvent event) {
-        if (currentView == VIEW_RECEIVER && recvStreaming) {
+        if (currentTab == TAB_RECV && recvStreaming) {
             if (keyCode == KeyEvent.KEYCODE_DPAD_CENTER || keyCode == KeyEvent.KEYCODE_ENTER) {
                 toggleFloatingMenu();
                 return true;
@@ -1096,8 +1770,8 @@ public class MainActivity extends Activity {
 
     @Override
     public void onBackPressed() {
-        if (currentView != VIEW_HOME) {
-            showView(VIEW_HOME);
+        if (currentTab != TAB_HOME) {
+            showTab(TAB_HOME);
             return;
         }
         super.onBackPressed();

@@ -45,8 +45,8 @@ public class ScreenCaptureService extends Service {
 
     public static volatile boolean isRunning = false;
     public static volatile int quality = 65;
-    public static volatile int scalePercent = 70;
-    public static volatile int targetFps = 15;
+    public static volatile int targetResHeight = 1080; // 0 = original, 720, 1080
+    public static volatile int targetFps = 20;
     public static volatile StatusListener listener = null;
 
     private volatile boolean streaming = false;
@@ -140,9 +140,16 @@ public class ScreenCaptureService extends Service {
         int density = metrics.densityDpi > 0 ? metrics.densityDpi : 160;
         int rawW = Math.max(320, metrics.widthPixels);
         int rawH = Math.max(240, metrics.heightPixels);
-        float scale = Math.max(0.30f, Math.min(1.0f, scalePercent / 100.0f));
-        final int capW = Math.max(320, (int) (rawW * scale) & ~1);
-        final int capH = Math.max(240, (int) (rawH * scale) & ~1);
+        int maxH = targetResHeight;
+        int outW = rawW;
+        int outH = rawH;
+        if (maxH > 0 && rawH > maxH) {
+            float ratio = (float) maxH / (float) rawH;
+            outW = Math.max(320, (int) Math.round(rawW * ratio));
+            outH = Math.max(240, maxH);
+        }
+        final int capW = outW & ~1;
+        final int capH = outH & ~1;
 
         imageReader = ImageReader.newInstance(capW, capH, PixelFormat.RGBA_8888, 2);
         virtualDisplay = mediaProjection.createVirtualDisplay(

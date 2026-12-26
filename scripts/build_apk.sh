@@ -23,8 +23,8 @@ echo "[2/5] Linking APK & generating R.java..."
   --java "$OUT/gen" \
   --min-sdk-version 21 \
   --target-sdk-version 33 \
-  --version-code 3 \
-  --version-name 2.0 \
+  --version-code 4 \
+  --version-name 3.0 \
   "$OUT/res.zip"
 
 echo "[3/5] Compiling Java sources..."
@@ -47,9 +47,10 @@ echo "[5/5] Packaging, aligning, and signing APK..."
 cp "$OUT/base.apk" "$OUT/app.apk"
 (cd "$OUT" && zip -qj app.apk classes.dex)
 "$BT/zipalign" -f 4 "$OUT/app.apk" "$OUT/aligned.apk"
-"$BT/apksigner" sign --ks "$KS" --ks-pass "pass:$KS_PASS" --out "$ROOT/X7ScreenCast.apk" "$OUT/aligned.apk"
-cp "$ROOT/X7ScreenCast.apk" "$ROOT/X7Receiver.apk"
-rm -f "$ROOT/X7ScreenCast.apk.idsig"
+"$BT/apksigner" sign --ks "$KS" --ks-pass "pass:$KS_PASS" --out "$ROOT/NoursoftdzScrCast.apk" "$OUT/aligned.apk"
+cp "$ROOT/NoursoftdzScrCast.apk" "$ROOT/X7ScreenCast.apk"
+cp "$ROOT/NoursoftdzScrCast.apk" "$ROOT/X7Receiver.apk"
+rm -f "$ROOT/NoursoftdzScrCast.apk.idsig"
 
-ls -lh "$ROOT/X7ScreenCast.apk" "$ROOT/X7Receiver.apk"
+ls -lh "$ROOT/NoursoftdzScrCast.apk" "$ROOT/X7ScreenCast.apk" "$ROOT/X7Receiver.apk"
 echo "APK build complete."

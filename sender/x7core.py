@@ -1,0 +1,413 @@
+"""Noursoftdz Scr Cast - core: config, translations, network engine (no GUI).
+
+Protocol:
+  - UDP 5001: discovery  "X7DISCOVER" -> "X7RECEIVER|<device_name>"
+  - TCP 5000: frames     [4-byte big-endian length][JPEG bytes]
+"""
+import io
+import json
+import os
+import socket
+import struct
+import sys
+import threading
+import time
+
+APP_NAME = "Noursoftdz Scr Cast"
+APP_EMAIL = "noursoftdz@gmail.com"
+APP_VERSION = "3.0"
+STREAM_PORT = 5000
+DISCOVERY_PORT = 5001
+MAX_FRAME_BYTES = 20_000_000
+CONFIG_PATH = os.path.expanduser("~/.noursoftdz_scrcast.json")
+
+from x7i18n import TRANSLATIONS  # noqa: E402
+
+def resource_path(rel_path):
+    """Resolve bundled resource path for both dev mode and PyInstaller --onefile."""
+    candidates = []
+    if hasattr(sys, "_MEIPASS"):
+        candidates.append(os.path.join(sys._MEIPASS, rel_path))
+    script_dir = os.path.dirname(os.path.abspath(__file__))
+    candidates.append(os.path.join(os.path.dirname(script_dir), rel_path))
+    candidates.append(os.path.join(script_dir, rel_path))
+    candidates.append(os.path.join(os.getcwd(), rel_path))
+    for path in candidates:
+        if os.path.exists(path):
+            return path
+    return candidates[0]
+
+
+def load_config():
+    defaults = {"lang": "ar", "last_ip": "", "quality": 65, "res": 1080, "fps": 20}
+    try:
+        with open(CONFIG_PATH, "r", encoding="utf-8") as fh:
+            data = json.load(fh)
+        if isinstance(data, dict):
+            for k, v in defaults.items():
+                if k in data:
+                    defaults[k] = data[k]
+    except Exception:
+        pass
+    if defaults["lang"] not in TRANSLATIONS:
+        defaults["lang"] = "ar"
+    return defaults
+
+
+def save_config(cfg):
+    try:
+        with open(CONFIG_PATH, "w", encoding="utf-8") as fh:
+            json.dump(cfg, fh, ensure_ascii=False, indent=2)
+    except Exception:
+        pass
+
+
+def get_local_ipv4s():
+    """Return list of non-loopback IPv4 addresses on this machine."""
+    ips = []
+    try:
+        infos = socket.getaddrinfo(socket.gethostname(), None, socket.AF_INET)
+        for info in infos:
+            ip = info[4][0]
+            if ip and not ip.startswith("127.") and ip not in ips:
+                ips.append(ip)
+    except Exception:
+        pass
+    # UDP route probe ensures the primary LAN IP is found even on misconfigured hosts
+    try:
+        s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        s.connect(("8.8.8.8", 80))
+        ip = s.getsockname()[0]
+        s.close()
+        if ip and not ip.startswith("127.") and ip not in ips:
+            ips.insert(0, ip)
+    except Exception:
+        pass
+    if not ips:
+        ips.append("127.0.0.1")
+    return ips
+
+
+def _broadcast_targets():
+    targets = ["255.255.255.255"]
+    for ip in get_local_ipv4s():
+        parts = ip.split(".")
+        if len(parts) == 4 and not ip.startswith("127."):
+            bcast = f"{parts[0]}.{parts[1]}.{parts[2]}.255"
+            if bcast not in targets:
+                targets.append(bcast)
+    return targets
+
+
+def discover_devices(timeout=2.2, include_loopback=False):
+    """Broadcast UDP discovery and return deduplicated [(ip, name), ...]."""
+    found = {}
+    targets = _broadcast_targets()
+    if include_loopback:
+        targets.append("127.0.0.1")
+
+    sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    try:
+        sock.setsockopt(socket.SOL_SOCKET, socket.SO_BROADCAST, 1)
+        sock.settimeout(0.35)
+        end = time.time() + timeout
+        next_send = 0.0
+        while time.time() < end:
+            now = time.time()
+            if now >= next_send:
+                for tgt in targets:
+                    try:
+                        sock.sendto(b"X7DISCOVER", (tgt, DISCOVERY_PORT))
+                    except Exception:
+                        pass
+                next_send = now + 0.6
+            try:
+                data, addr = sock.recvfrom(256)
+                text = data.decode("utf-8", errors="ignore").strip()
+                if text.startswith("X7RECEIVER"):
+                    parts = text.split("|", 1)
+                    name = parts[1].strip() if len(parts) > 1 and parts[1].strip() else "X7 Receiver"
+                    ip = addr[0]
+                    if ip not in found:
+                        found[ip] = name
+            except socket.timeout:
+                pass
+            except Exception:
+                break
+    finally:
+        try:
+            sock.close()
+        except Exception:
+            pass
+    return list(found.items())
+
+
+def recv_exact(sock, n):
+    """Read exactly n bytes from a TCP socket or return None on EOF."""
+    buf = bytearray()
+    while len(buf) < n:
+        chunk = sock.recv(n - len(buf))
+        if not chunk:
+            return None
+        buf.extend(chunk)
+    return bytes(buf)
+
+
+class ReceiverServer:
+    """TCP frame receiver (port 5000) + UDP discovery responder (port 5001)."""
+
+    def __init__(self, stream_port=STREAM_PORT, discovery_port=DISCOVERY_PORT, device_name=None):
+        self.stream_port = stream_port
+        self.discovery_port = discovery_port
+        self.device_name = device_name or socket.gethostname() or "PC"
+        self.running = False
+        self._lock = threading.Lock()
+        self._frame_id = 0
+        self.latest_frame = None  # (frame_id, jpeg_bytes, peer_ip)
+        self.peer_ip = None
+        self.fps = 0.0
+        self.kbps = 0.0
+        self._server_sock = None
+        self._client_sock = None
+        self._udp_sock = None
+        self._threads = []
+
+    def start(self):
+        if self.running:
+            return
+        self.running = True
+        self.peer_ip = None
+        t_tcp = threading.Thread(target=self._serve_tcp, daemon=True)
+        t_udp = threading.Thread(target=self._serve_udp, daemon=True)
+        self._threads = [t_tcp, t_udp]
+        t_tcp.start()
+        t_udp.start()
+
+    def stop(self):
+        self.running = False
+        for sock in (self._client_sock, self._server_sock, self._udp_sock):
+            if sock is not None:
+                try:
+                    sock.close()
+                except Exception:
+                    pass
+        self._client_sock = None
+        self._server_sock = None
+        self._udp_sock = None
+        for t in self._threads:
+            try:
+                t.join(timeout=1.5)
+            except Exception:
+                pass
+        self._threads = []
+        self.peer_ip = None
+        self.fps = 0.0
+        self.kbps = 0.0
+
+    def _serve_tcp(self):
+        try:
+            ss = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+            ss.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+            ss.bind(("0.0.0.0", self.stream_port))
+            ss.listen(2)
+            self._server_sock = ss
+        except Exception:
+            self.running = False
+            return
+
+        while self.running:
+            try:
+                conn, addr = ss.accept()
+            except Exception:
+                break
+            self._client_sock = conn
+            self.peer_ip = addr[0]
+            try:
+                conn.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+                conn.settimeout(10.0)
+                win_start = time.time()
+                win_frames = 0
+                win_bytes = 0
+                while self.running:
+                    hdr = recv_exact(conn, 4)
+                    if not hdr:
+                        break
+                    (length,) = struct.unpack(">I", hdr)
+                    if length <= 0 or length > MAX_FRAME_BYTES:
+                        break
+                    payload = recv_exact(conn, length)
+                    if not payload:
+                        break
+                    with self._lock:
+                        self._frame_id += 1
+                        self.latest_frame = (self._frame_id, payload, addr[0])
+                    win_frames += 1
+                    win_bytes += length
+                    elapsed = time.time() - win_start
+                    if elapsed >= 0.8:
+                        self.fps = win_frames / elapsed
+                        self.kbps = (win_bytes / 1024.0) / elapsed
+                        win_start = time.time()
+                        win_frames = 0
+                        win_bytes = 0
+            except Exception:
+                pass
+            finally:
+                try:
+                    conn.close()
+                except Exception:
+                    pass
+                if self._client_sock is conn:
+                    self._client_sock = None
+                self.peer_ip = None
+                self.fps = 0.0
+                self.kbps = 0.0
+
+        try:
+            ss.close()
+        except Exception:
+            pass
+        if self._server_sock is ss:
+            self._server_sock = None
+
+    def _serve_udp(self):
+        try:
+            us = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+            us.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+            us.bind(("0.0.0.0", self.discovery_port))
+            self._udp_sock = us
+        except Exception:
+            return
+
+        reply = f"X7RECEIVER|{self.device_name}".encode("utf-8")
+        while self.running:
+            try:
+                data, addr = us.recvfrom(128)
+                if data == b"X7DISCOVER":
+                    us.sendto(reply, addr)
+            except Exception:
+                if not self.running:
+                    break
+        try:
+            us.close()
+        except Exception:
+            pass
+        if self._udp_sock is us:
+            self._udp_sock = None
+
+    def get_latest_frame(self):
+        with self._lock:
+            return self.latest_frame
+
+
+class SenderStreamer:
+    """Captures selected monitor via mss, encodes JPEG, streams over TCP port 5000."""
+
+    def __init__(self, target_ip, port=STREAM_PORT, monitor_index=1, params_fn=None, on_status=None):
+        self.target_ip = target_ip
+        self.port = port
+        self.monitor_index = monitor_index
+        self.params_fn = params_fn or (lambda: (65, 1080, 20))
+        self.on_status = on_status or (lambda state, detail="": None)
+        self.running = False
+        self._sock = None
+        self._thread = None
+        self.fps = 0.0
+        self.kbps = 0.0
+
+    def start(self):
+        if self.running:
+            return
+        self.running = True
+        self._thread = threading.Thread(target=self._run, daemon=True)
+        self._thread.start()
+
+    def stop(self):
+        self.running = False
+        if self._sock is not None:
+            try:
+                self._sock.close()
+            except Exception:
+                pass
+            self._sock = None
+
+    def _run(self):
+        try:
+            import mss
+            from PIL import Image
+        except ImportError as exc:
+            self.running = False
+            self.on_status("deps_missing", str(exc))
+            return
+
+        self.on_status("connecting", self.target_ip)
+        try:
+            sock = socket.create_connection((self.target_ip, self.port), timeout=5)
+            sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+            sock.settimeout(None)
+            self._sock = sock
+        except Exception as exc:
+            self.running = False
+            self.on_status("error", str(exc))
+            return
+
+        self.on_status("streaming", self.target_ip)
+        win_start = time.time()
+        win_frames = 0
+        win_bytes = 0
+        try:
+            with mss.mss() as sct:
+                idx = self.monitor_index
+                if idx < 0 or idx >= len(sct.monitors):
+                    idx = 1 if len(sct.monitors) > 1 else 0
+                mon = sct.monitors[idx]
+                while self.running:
+                    t0 = time.time()
+                    quality, res_h, target_fps = self.params_fn()
+                    shot = sct.grab(mon)
+                    img = Image.frombytes("RGB", shot.size, shot.bgra, "raw", "BGRX")
+                    if res_h and img.height > res_h:
+                        nw = max(160, int(round(img.width * res_h / float(img.height))))
+                        img = img.resize((nw, int(res_h)), Image.BILINEAR)
+                    buf = io.BytesIO()
+                    img.save(buf, "JPEG", quality=int(quality))
+                    data = buf.getvalue()
+                    sock.sendall(struct.pack(">I", len(data)) + data)
+
+                    win_frames += 1
+                    win_bytes += len(data)
+                    elapsed = time.time() - win_start
+                    if elapsed >= 0.8:
+                        self.fps = win_frames / elapsed
+                        self.kbps = (win_bytes / 1024.0) / elapsed
+                        win_start = time.time()
+                        win_frames = 0
+                        win_bytes = 0
+
+                    delay = max(0.0, (1.0 / max(1, target_fps)) - (time.time() - t0))
+                    if delay > 0:
+                        time.sleep(delay)
+        except Exception as exc:
+            if self.running:
+                self.running = False
+                self.fps = 0.0
+                self.kbps = 0.0
+                self.on_status("error", str(exc))
+                try:
+                    sock.close()
+                except Exception:
+                    pass
+                self._sock = None
+                return
+
+        self.running = False
+        self.fps = 0.0
+        self.kbps = 0.0
+        try:
+            sock.close()
+        except Exception:
+            pass
+        self._sock = None
+        self.on_status("stopped", "")
+
+
