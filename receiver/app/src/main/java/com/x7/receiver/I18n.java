@@ -6,7 +6,7 @@ import java.util.Map;
 public final class I18n {
     public static final String APP_NAME = "Noursoftdz Scr Cast";
     public static final String APP_EMAIL = "noursoftdz@gmail.com";
-    public static final String APP_VERSION = "3.0";
+    public static final String APP_VERSION = "3.1";
 
     private static final Map<String, Map<String, String>> STRINGS = new HashMap<>();
 
@@ -73,6 +73,26 @@ public final class I18n {
         ar.put("footer_ready", "جاهز للبث والاستقبال");
         ar.put("notif_title", APP_NAME + " — " + APP_EMAIL);
         ar.put("notif_text", "جاري بث الشاشة لاسلكياً...");
+        ar.put("nav_hotspot", "شبكة مباشرة");
+        ar.put("hotspot_title", "إنشاء شبكة مباشرة (بدون راوتر)");
+        ar.put("hotspot_subtitle", "أنشئ نقطة اتصال محلية بدون إنترنت لربط الحاسوب أو الهاتف بالبروجكتور X7 مباشرة.");
+        ar.put("hotspot_ssid", "اسم الشبكة (SSID)");
+        ar.put("hotspot_pass", "كلمة المرور");
+        ar.put("hotspot_start", "إنشاء الشبكة الآن");
+        ar.put("hotspot_stop", "إيقاف الشبكة");
+        ar.put("hotspot_sys_btn", "فتح إعدادات نقطة الاتصال بالنظام");
+        ar.put("hotspot_status_idle", "الشبكة المباشرة متوقفة");
+        ar.put("hotspot_status_starting", "جاري إنشاء الشبكة...");
+        ar.put("hotspot_status_active", "الشبكة المباشرة تعمل الآن");
+        ar.put("hotspot_err_api", "تحتاج الميزة إلى أندرويد 8 أو أحدث. استخدم إعدادات النظام بالأسفل.");
+        ar.put("hotspot_err_perm", "يلزم منح إذن الأجهزة القريبة / الموقع لإنشاء الشبكة.");
+        ar.put("hotspot_err_incompatible", "الوضع غير متوافق: أوقف نقطة الاتصال أو المشاركة الحالية أولاً.");
+        ar.put("hotspot_err_disallowed", "النظام يمنع تشغيل نقطة الاتصال مباشرة. افتح إعدادات النظام.");
+        ar.put("hotspot_err_no_channel", "لا توجد قناة واي فاي متاحة حالياً. أعد المحاولة.");
+        ar.put("hotspot_err_generic", "تعذّر إنشاء الشبكة المباشرة:");
+        ar.put("hotspot_note_android", "ملاحظة: يولّد نظام أندرويد اسم الشبكة وكلمة المرور تلقائياً.");
+        ar.put("hotspot_steps", "1) اربط الجهاز الآخر بهذه الشبكة من إعدادات الواي فاي\n2) افتح «استقبال الشاشة» أو «إرسال الشاشة»");
+        ar.put("hotspot_badge_active", "شبكة مباشرة");
         STRINGS.put("ar", ar);
 
         Map<String, String> en = new HashMap<>();
@@ -137,6 +157,26 @@ public final class I18n {
         en.put("footer_ready", "Ready to send and receive");
         en.put("notif_title", APP_NAME + " — " + APP_EMAIL);
         en.put("notif_text", "Wireless screen casting is active...");
+        en.put("nav_hotspot", "Direct Network");
+        en.put("hotspot_title", "Create Direct Network (No Router)");
+        en.put("hotspot_subtitle", "Create an offline local Wi-Fi hotspot to connect your PC, phone, or X7 projector directly.");
+        en.put("hotspot_ssid", "Network Name (SSID)");
+        en.put("hotspot_pass", "Password");
+        en.put("hotspot_start", "Start Direct Network");
+        en.put("hotspot_stop", "Stop Network");
+        en.put("hotspot_sys_btn", "Open System Hotspot Settings");
+        en.put("hotspot_status_idle", "Direct network is stopped");
+        en.put("hotspot_status_starting", "Starting direct network...");
+        en.put("hotspot_status_active", "Direct network is active");
+        en.put("hotspot_err_api", "Requires Android 8+. Please open System Hotspot Settings below.");
+        en.put("hotspot_err_perm", "Nearby Wi-Fi / Location permission is required to start the hotspot.");
+        en.put("hotspot_err_incompatible", "Incompatible mode: turn off existing hotspot/Wi-Fi tethering first.");
+        en.put("hotspot_err_disallowed", "Hotspot blocked by system policy. Open System Settings.");
+        en.put("hotspot_err_no_channel", "No free Wi-Fi channel available. Try again.");
+        en.put("hotspot_err_generic", "Could not start direct network:");
+        en.put("hotspot_note_android", "Note: Android automatically generates the local hotspot name and password.");
+        en.put("hotspot_steps", "1) Connect the other device to this Wi-Fi\n2) Open Receive Screen or Send Screen");
+        en.put("hotspot_badge_active", "Direct Wi-Fi");
         STRINGS.put("en", en);
 
         Map<String, String> fr = new HashMap<>();
@@ -201,6 +241,26 @@ public final class I18n {
         fr.put("footer_ready", "Prêt à envoyer et recevoir");
         fr.put("notif_title", APP_NAME + " — " + APP_EMAIL);
         fr.put("notif_text", "Diffusion d'écran sans fil active...");
+        fr.put("nav_hotspot", "Réseau direct");
+        fr.put("hotspot_title", "Créer un réseau direct (sans routeur)");
+        fr.put("hotspot_subtitle", "Activez un point d'accès local sans Internet pour relier votre PC, téléphone ou projecteur X7.");
+        fr.put("hotspot_ssid", "Nom du réseau (SSID)");
+        fr.put("hotspot_pass", "Mot de passe");
+        fr.put("hotspot_start", "Créer le réseau");
+        fr.put("hotspot_stop", "Arrêter le réseau");
+        fr.put("hotspot_sys_btn", "Paramètres Point d'accès système");
+        fr.put("hotspot_status_idle", "Réseau direct arrêté");
+        fr.put("hotspot_status_starting", "Création du réseau...");
+        fr.put("hotspot_status_active", "Réseau direct actif");
+        fr.put("hotspot_err_api", "Android 8+ requis. Utilisez les paramètres système ci-dessous.");
+        fr.put("hotspot_err_perm", "Autorisation Appareils à proximité / Localisation requise.");
+        fr.put("hotspot_err_incompatible", "Mode incompatible : désactivez d'abord le Wi-Fi/Hotspot actuel.");
+        fr.put("hotspot_err_disallowed", "Point d'accès bloqué par le système. Ouvrez les paramètres.");
+        fr.put("hotspot_err_no_channel", "Aucun canal Wi-Fi libre. Réessayez.");
+        fr.put("hotspot_err_generic", "Impossible de démarrer le réseau direct :");
+        fr.put("hotspot_note_android", "Remarque : Android génère automatiquement le nom et le mot de passe du point d'accès local.");
+        fr.put("hotspot_steps", "1) Connectez l'autre appareil à ce Wi-Fi\n2) Ouvrez Recevoir ou Envoyer l'écran");
+        fr.put("hotspot_badge_active", "Wi-Fi Direct");
         STRINGS.put("fr", fr);
     }
 

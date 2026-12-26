@@ -36,6 +36,12 @@ from x7core import (  # noqa: E402,F401
     save_config,
 )
 from x7i18n import TRANSLATIONS  # noqa: E402
+from x7hotspot import (  # noqa: E402,F401
+    DirectHotspotManager,
+    make_wifi_qr_image,
+    open_system_hotspot_settings,
+    wifi_qr_payload,
+)
 
 # Palette matching mockup (ui_reference.jpeg)
 C = {
@@ -321,11 +327,15 @@ class NoursoftApp:
         self.fullscreen = False
 
         self.receiver = ReceiverServer()
+        self.hotspot = DirectHotspotManager()
         self.streamer = None
         self.stream_state = "ready"
         self.stream_detail = ""
         self._last_frame_id = -1
         self._photo_ref = None
+        self._qr_photo = None
+        self._last_qr_key = None
+        self._last_hotspot_ip_refresh = 0.0
         self._discovered = []  # [(ip, name), ...]
         self._monitors = self._detect_monitors()
         self._ui_pump_id = None
@@ -340,6 +350,7 @@ class NoursoftApp:
         self._build_send_page()
         self._build_recv_page()
         self._build_devices_page()
+        self._build_hotspot_page()
         self._build_settings_page()
 
         self.apply_language()
@@ -373,6 +384,7 @@ class NoursoftApp:
             "nav_send": (20, 20), "nav_send_on": (20, 20),
             "nav_recv": (20, 20), "nav_recv_on": (20, 20),
             "nav_devices": (20, 20), "nav_devices_on": (20, 20),
+            "nav_hotspot": (20, 20), "nav_hotspot_on": (20, 20),
             "nav_settings": (20, 20), "nav_settings_on": (20, 20),
             "ic_power": (18, 18),
             "ic_bolt": (16, 16),
@@ -559,6 +571,7 @@ class NoursoftApp:
             ("send", "nav_send"),
             ("recv", "nav_recv"),
             ("devices", "nav_devices"),
+            ("hotspot", "nav_hotspot"),
             ("settings", "nav_settings"),
         ]
         nav_inner = tk.Frame(self.sidebar, bg=C["surface"])
@@ -905,6 +918,190 @@ class NoursoftApp:
         self.dev_list_frame = tk.Frame(wrap, bg=C["bg"])
         self.dev_list_frame.pack(fill="both", expand=True)
 
+    # ------------------------------------------------------------ Hotspot Page
+    def _build_hotspot_page(self):
+        tk = self.tk
+        page = tk.Frame(self.content, bg=C["bg"])
+        self.pages["hotspot"] = page
+
+        wrap = tk.Frame(page, bg=C["bg"])
+        wrap.pack(fill="both", expand=True, padx=28, pady=22)
+        wrap.columnconfigure(0, weight=1, uniform="hs")
+        wrap.columnconfigure(1, weight=1, uniform="hs")
+        wrap.rowconfigure(0, weight=1)
+
+        # Left Card: Controls
+        ctrl = self._card(wrap, bg_outer=C["bg"], fill=C["card"], border=C["blue_border"], radius=16, border_w=2, pad=22)
+        ctrl.grid(row=0, column=0, padx=(0, 12), sticky="nsew")
+        self.hs_ctrl_card = ctrl
+        ci = ctrl.inner
+
+        hdr = tk.Frame(ci, bg=C["card"])
+        hdr.pack(fill="x", pady=(2, 6))
+        if "nav_hotspot_on" in self._icons:
+            tk.Label(hdr, image=self._icons["nav_hotspot_on"], bg=C["card"]).pack(side="left", padx=(0, 8))
+        self.lbl_hs_title = tk.Label(
+            hdr, font=(FONT_FAMILY, 13, "bold"), fg=C["text"], bg=C["card"],
+            anchor="w", justify="left", wraplength=340,
+        )
+        self.lbl_hs_title.pack(side="left", fill="x", expand=True)
+
+        self.lbl_hs_sub = tk.Label(ci, font=(FONT_FAMILY, 9), fg=C["muted"], bg=C["card"], wraplength=380, justify="left", anchor="w")
+        self.lbl_hs_sub.pack(fill="x", pady=(0, 14))
+
+        self.lbl_hs_ssid_lbl = tk.Label(ci, font=(FONT_FAMILY, 10, "bold"), fg=C["text"], bg=C["card"], anchor="w")
+        self.lbl_hs_ssid_lbl.pack(fill="x", pady=(2, 4))
+        self.var_hs_ssid = tk.StringVar(value=self.cfg.get("hotspot_ssid", "DIRECT-NS-ScrCast"))
+        tk.Entry(
+            ci, textvariable=self.var_hs_ssid, font=(MONO_FAMILY, 12, "bold"),
+            fg=C["blue_border"], bg=C["input"], insertbackground=C["text"], relief="flat",
+            highlightthickness=1, highlightbackground=C["card_border"], highlightcolor=C["blue_border"],
+        ).pack(fill="x", ipady=6, pady=(0, 10))
+
+        self.lbl_hs_pass_lbl = tk.Label(ci, font=(FONT_FAMILY, 10, "bold"), fg=C["text"], bg=C["card"], anchor="w")
+        self.lbl_hs_pass_lbl.pack(fill="x", pady=(2, 4))
+        self.var_hs_pass = tk.StringVar(value=self.cfg.get("hotspot_pass", "12345678"))
+        tk.Entry(
+            ci, textvariable=self.var_hs_pass, font=(MONO_FAMILY, 12, "bold"),
+            fg=C["gold"], bg=C["input"], insertbackground=C["text"], relief="flat",
+            highlightthickness=1, highlightbackground=C["card_border"], highlightcolor=C["teal_border"],
+        ).pack(fill="x", ipady=6, pady=(0, 16))
+
+        self.btn_hs_toggle = self._btn(
+            ci, text="", command=self._toggle_hotspot,
+            bg_outer=C["card"], fill=C["teal"], hover_fill=C["teal_hover"],
+            fg="#FFFFFF", radius=10, width=320, height=44,
+            font=(FONT_FAMILY, 11, "bold"), icon=self._icons.get("ic_signal"),
+        )
+        self.btn_hs_toggle.pack(fill="x", pady=(0, 10))
+
+        self.btn_hs_sys = self._btn(
+            ci, text="", command=self._open_sys_hotspot,
+            bg_outer=C["card"], fill=C["btn_dark"], hover_fill=C["btn_dark_hover"],
+            fg=C["text"], border=C["card_border"], border_w=1, radius=10, width=320, height=38,
+            font=(FONT_FAMILY, 9, "bold"),
+        )
+        self.btn_hs_sys.pack(fill="x", pady=(0, 12))
+
+        self.lbl_hs_status = tk.Label(
+            ci, font=(FONT_FAMILY, 10, "bold"), fg=C["muted"], bg=C["card"],
+            wraplength=380, justify="center",
+        )
+        self.lbl_hs_status.pack(fill="x", pady=(4, 2))
+
+        # Right Card: Live Credentials + QR Code + Quick actions
+        info = self._card(wrap, bg_outer=C["bg"], fill=C["card"], border=C["teal_border"], radius=16, border_w=2, pad=22)
+        info.grid(row=0, column=1, padx=(12, 0), sticky="nsew")
+        ii = info.inner
+
+        self.lbl_hs_info_title = tk.Label(ii, font=(FONT_FAMILY, 15, "bold"), fg=C["teal_border"], bg=C["card"])
+        self.lbl_hs_info_title.pack(pady=(2, 8))
+
+        self.lbl_hs_creds = tk.Label(
+            ii, font=(MONO_FAMILY, 11, "bold"), fg=C["text"], bg=C["input"],
+            justify="center", padx=14, pady=8,
+            highlightthickness=1, highlightbackground=C["card_border"],
+        )
+        self.lbl_hs_creds.pack(fill="x", pady=(0, 10))
+
+        self.lbl_hs_qr = tk.Label(ii, bg=C["card"])
+        self.lbl_hs_qr.pack(pady=(2, 4))
+        self.lbl_hs_qr_hint = tk.Label(ii, font=(FONT_FAMILY, 9), fg=C["muted"], bg=C["card"])
+        self.lbl_hs_qr_hint.pack(pady=(0, 8))
+
+        self.lbl_hs_steps = tk.Label(ii, font=(FONT_FAMILY, 9), fg=C["muted"], bg=C["card"], justify="center")
+        self.lbl_hs_steps.pack(pady=(2, 10))
+
+        act_row = tk.Frame(ii, bg=C["card"])
+        act_row.pack(pady=(2, 0))
+        self.btn_hs_go_send = self._btn(
+            act_row, text="", command=lambda: self.show_page("send"),
+            bg_outer=C["card"], fill=C["blue"], hover_fill=C["blue_hover"],
+            fg="#FFFFFF", radius=9, width=155, height=36, font=(FONT_FAMILY, 10, "bold"),
+        )
+        self.btn_hs_go_send.pack(side="left", padx=(0, 6))
+        self.btn_hs_go_recv = self._btn(
+            act_row, text="", command=lambda: self.show_page("recv"),
+            bg_outer=C["card"], fill=C["teal"], hover_fill=C["teal_hover"],
+            fg="#FFFFFF", radius=9, width=155, height=36, font=(FONT_FAMILY, 10, "bold"),
+        )
+        self.btn_hs_go_recv.pack(side="left", padx=(6, 0))
+
+    def _toggle_hotspot(self):
+        if self.hotspot.active or self.hotspot.status == "starting":
+            self.hotspot.stop()
+            return
+        ssid = self.var_hs_ssid.get().strip()
+        pw = self.var_hs_pass.get().strip()
+        self._save_prefs()
+        self.hotspot.start(ssid, pw, on_update=lambda *args: self.root.after(0, lambda: self._on_hotspot_update(*args)))
+
+    def _open_sys_hotspot(self):
+        ok, msg = open_system_hotspot_settings()
+        if not ok:
+            self.lbl_hs_status.config(
+                text=self.t("hotspot_err_os") if msg == "windows_only" else f"{self.t('hotspot_status_error')} {msg}",
+                fg=C["stop_fg"],
+            )
+
+    def _on_hotspot_update(self, _status, _ssid, _pw, _err_key, _err_detail):
+        self._refresh_hotspot_ui()
+        self._refresh_header_net_pill()
+
+    def _refresh_hotspot_ui(self):
+        if not hasattr(self, "lbl_hs_status"):
+            return
+        st = self.hotspot.status
+        active = self.hotspot.active
+        ips = get_local_ipv4s()
+        ssid_show = self.hotspot.ssid if active else (self.var_hs_ssid.get().strip() or "DIRECT-NS-ScrCast")
+        pass_show = self.hotspot.password if active else (self.var_hs_pass.get().strip() or "12345678")
+
+        if active or st == "starting":
+            self.btn_hs_toggle.configure_btn(
+                text=self.t("hotspot_stop"),
+                fill=C["stop_active"],
+                hover_fill=C["stop_active_hover"],
+                icon=self._icons.get("ic_stop"),
+            )
+            self.hs_ctrl_card.set_colors(border=C["teal_border"])
+        else:
+            self.btn_hs_toggle.configure_btn(
+                text=self.t("hotspot_start"),
+                fill=C["teal"],
+                hover_fill=C["teal_hover"],
+                icon=self._icons.get("ic_signal"),
+            )
+            self.hs_ctrl_card.set_colors(border=C["blue_border"])
+
+        if st == "active":
+            self.lbl_hs_status.config(text=f"● {self.t('hotspot_status_active')}", fg=C["net_border"])
+        elif st == "starting":
+            self.lbl_hs_status.config(text=self.t("hotspot_status_starting"), fg=C["gold"])
+        elif st == "error":
+            base_msg = self.t(self.hotspot.error_key or "hotspot_status_error")
+            detail = f" {self.hotspot.error_detail}" if self.hotspot.error_detail else ""
+            self.lbl_hs_status.config(text=(base_msg + detail).strip(), fg=C["stop_fg"])
+        else:
+            self.lbl_hs_status.config(text=self.t("hotspot_status_idle"), fg=C["muted"])
+
+        self.lbl_hs_creds.config(
+            text=f"SSID: {ssid_show}\nPASS: {pass_show}\nIP: {ips[0]}  •  Port: {STREAM_PORT}"
+        )
+
+        # Render Wi-Fi QR Code (always show preview for configured/active credentials)
+        qr_key = (ssid_show, pass_show)
+        if qr_key != self._last_qr_key:
+            self._last_qr_key = qr_key
+            qr_img = make_wifi_qr_image(ssid_show, pass_show, size=156)
+            if qr_img is not None:
+                self._qr_photo = self.ImageTk.PhotoImage(qr_img)
+                self.lbl_hs_qr.config(image=self._qr_photo, bg="#FFFFFF", padx=6, pady=6)
+                self.lbl_hs_qr_hint.pack(pady=(0, 8))
+            else:
+                self._qr_photo = None
+                self.lbl_hs_qr.config(image="", bg=C["card"], padx=0, pady=0)
+
     # ------------------------------------------------------------ Settings Page
     def _build_settings_page(self):
         tk = self.tk
@@ -1016,6 +1213,9 @@ class NoursoftApp:
         self.cfg["last_ip"] = self._extract_ip(self.var_ip.get())
         self.cfg["quality"] = int(self.var_quality.get())
         self.cfg["fps"] = int(self.var_fps.get())
+        if hasattr(self, "var_hs_ssid"):
+            self.cfg["hotspot_ssid"] = self.var_hs_ssid.get().strip() or "DIRECT-NS-ScrCast"
+            self.cfg["hotspot_pass"] = self.var_hs_pass.get().strip() or "12345678"
         save_config(self.cfg)
 
     def _extract_ip(self, raw):
@@ -1040,6 +1240,18 @@ class NoursoftApp:
         self._dock_sidebar()
         self.apply_language()
 
+    def _refresh_header_net_pill(self):
+        ips = get_local_ipv4s()
+        has_lan = any(ip != "127.0.0.1" for ip in ips)
+        if self.hotspot.active:
+            txt = f"{self.t('hotspot_badge_active')}  •  {self.hotspot.ssid}  •  {ips[0]}"
+        else:
+            txt = f"{self.t('net_ok') if has_lan else self.t('net_none')}  •  {ips[0]}"
+        self.lbl_net_text.config(text=txt)
+        self.lbl_net_text.update_idletasks()
+        pill_w = max(230, self.lbl_net_text.winfo_reqwidth() + 44)
+        self.pill_net.canvas.configure(width=pill_w)
+
     def apply_language(self):
         self.root.title(APP_NAME)
         self.lbl_subtitle.config(text=self.t("subtitle"))
@@ -1047,11 +1259,7 @@ class NoursoftApp:
         self.btn_quick.configure_btn(text=self.t("quick_connect"))
 
         ips = get_local_ipv4s()
-        has_lan = any(ip != "127.0.0.1" for ip in ips)
-        self.lbl_net_text.config(text=f"{self.t('net_ok') if has_lan else self.t('net_none')}  •  {ips[0]}")
-        self.lbl_net_text.update_idletasks()
-        pill_w = max(230, self.lbl_net_text.winfo_reqwidth() + 44)
-        self.pill_net.canvas.configure(width=pill_w)
+        self._refresh_header_net_pill()
 
         for code, b in self.lang_btns.items():
             active = code == self.lang
@@ -1125,6 +1333,19 @@ class NoursoftApp:
         self.lbl_dev_hint.config(text=self.t("devices_hint"))
         self.btn_dev_refresh.configure_btn(text=self.t("refresh"))
         self._render_devices_list()
+
+        # Hotspot page
+        self.lbl_hs_title.config(text=self.t("hotspot_title"))
+        self.lbl_hs_sub.config(text=self.t("hotspot_subtitle"))
+        self.lbl_hs_ssid_lbl.config(text=self.t("hotspot_ssid"))
+        self.lbl_hs_pass_lbl.config(text=self.t("hotspot_pass"))
+        self.btn_hs_sys.configure_btn(text=self.t("hotspot_sys_btn"))
+        self.lbl_hs_info_title.config(text=self.t("hotspot_badge_active"))
+        self.lbl_hs_qr_hint.config(text=self.t("hotspot_qr_hint"))
+        self.lbl_hs_steps.config(text=self.t("hotspot_steps"))
+        self.btn_hs_go_send.configure_btn(text=self.t("hotspot_go_send"))
+        self.btn_hs_go_recv.configure_btn(text=self.t("hotspot_go_recv"))
+        self._refresh_hotspot_ui()
 
         # Settings page
         self.lbl_set_title.config(text=self.t("settings_title"))
@@ -1443,6 +1664,12 @@ class NoursoftApp:
 
         if self.streamer and self.streamer.running:
             self._refresh_stream_ui()
+        if self.page == "hotspot":
+            now = time.time()
+            if now - self._last_hotspot_ip_refresh >= 2.0:
+                self._last_hotspot_ip_refresh = now
+                self._refresh_hotspot_ui()
+                self._refresh_header_net_pill()
         self._ui_pump_id = self.root.after(250, self._ui_pump)
 
     def _render_frame(self, jpeg_bytes):
@@ -1509,6 +1736,7 @@ class NoursoftApp:
         if self.streamer:
             self.streamer.stop()
         self.receiver.stop()
+        self.hotspot.stop(silent=True)
         _RR_CACHE.clear()
         self.root.destroy()
 

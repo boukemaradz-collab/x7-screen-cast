@@ -4,6 +4,7 @@ import android.app.Activity;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.content.pm.PackageManager;
 import android.content.res.Configuration;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
@@ -56,12 +57,14 @@ public class MainActivity extends Activity {
     private static final int DISCOVERY_PORT = 5001;
     private static final int MAX_FRAME_BYTES = 20_000_000;
     private static final int REQ_MEDIA_PROJECTION = 4001;
+    private static final int REQ_HOTSPOT_PERM = 4002;
 
     private static final int TAB_HOME = 0;
     private static final int TAB_SEND = 1;
     private static final int TAB_RECV = 2;
     private static final int TAB_DEVICES = 3;
-    private static final int TAB_SETTINGS = 4;
+    private static final int TAB_HOTSPOT = 4;
+    private static final int TAB_SETTINGS = 5;
 
     // Mockup-matched palette (ui_reference.jpeg)
     private static final int C_BG = Color.parseColor("#0D1526");
@@ -91,6 +94,10 @@ public class MainActivity extends Activity {
     private int currentTab = TAB_HOME;
     private final Handler uiHandler = new Handler(Looper.getMainLooper());
     private final Runnable hideOverlayTask = this::hideFloatingMenu;
+    private final HotspotManager hotspotManager = new HotspotManager();
+    private boolean hsStarting = false;
+    private String hsErrorKey = "";
+    private String hsErrorDetail = "";
 
     private final Map<String, String> discovered = new LinkedHashMap<>();
     private boolean quickConnectPending = false;
@@ -105,9 +112,9 @@ public class MainActivity extends Activity {
     private TextView txtSubtitle, txtNetPill, txtFooter, txtFooterEmail;
     private LinearLayout btnExit, btnQuick;
     private TextView txtExitBtn, txtQuickBtn;
-    private final LinearLayout[] navItems = new LinearLayout[5];
-    private final ImageView[] navIcons = new ImageView[5];
-    private final TextView[] navLabels = new TextView[5];
+    private final LinearLayout[] navItems = new LinearLayout[6];
+    private final ImageView[] navIcons = new ImageView[6];
+    private final TextView[] navLabels = new TextView[6];
 
     // Home views
     private ScrollView pageHome;
@@ -147,6 +154,13 @@ public class MainActivity extends Activity {
     private Button btnDevRefresh;
     private LinearLayout devListContainer;
 
+    // Hotspot views
+    private ScrollView pageHotspot;
+    private TextView txtHsTitle, txtHsSub, txtHsNote, txtHsStatus, txtHsCredTitle, txtHsSsidVal, txtHsPassVal, txtHsIpVal, txtHsSteps;
+    private LinearLayout btnHsToggle;
+    private TextView txtHsToggle;
+    private Button btnHsSys, btnHsGoRecv, btnHsGoSend;
+
     // Settings views
     private ScrollView pageSettings;
     private TextView txtSetTitle, txtSetLangLbl, txtSetResLbl, txtSetFpsLbl, txtAboutTitle, txtAboutMeta;
@@ -178,12 +192,14 @@ public class MainActivity extends Activity {
         buildSendPage();
         buildRecvPage();
         buildDevicesPage();
+        buildHotspotPage();
         buildSettingsPage();
 
         contentFrame.addView(pageHome, matchParent());
         contentFrame.addView(pageSend, matchParent());
         contentFrame.addView(pageRecv, matchParent());
         contentFrame.addView(pageDevices, matchParent());
+        contentFrame.addView(pageHotspot, matchParent());
         contentFrame.addView(pageSettings, matchParent());
 
         applyLanguage();
@@ -399,9 +415,9 @@ public class MainActivity extends Activity {
 
         int[] iconsOff = {
                 R.drawable.nav_home, R.drawable.nav_send, R.drawable.nav_recv,
-                R.drawable.nav_devices, R.drawable.nav_settings
+                R.drawable.nav_devices, R.drawable.nav_hotspot, R.drawable.nav_settings
         };
-        for (int i = 0; i < 5; i++) {
+        for (int i = 0; i < 6; i++) {
             final int tab = i;
             LinearLayout item = new LinearLayout(this);
             item.setOrientation(LinearLayout.HORIZONTAL);
@@ -441,13 +457,13 @@ public class MainActivity extends Activity {
         if (land) {
             bodyLayout.setOrientation(LinearLayout.HORIZONTAL);
             navBar.setOrientation(LinearLayout.VERTICAL);
-            for (int i = 0; i < 5; i++) {
+            for (int i = 0; i < 6; i++) {
                 LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
                 lp.bottomMargin = dp(6);
                 navItems[i].setLayoutParams(lp);
                 navItems[i].setGravity(I18n.isRtl(lang) ? Gravity.END | Gravity.CENTER_VERTICAL : Gravity.START | Gravity.CENTER_VERTICAL);
             }
-            LinearLayout.LayoutParams sideLp = new LinearLayout.LayoutParams(dp(178), ViewGroup.LayoutParams.MATCH_PARENT);
+            LinearLayout.LayoutParams sideLp = new LinearLayout.LayoutParams(dp(182), ViewGroup.LayoutParams.MATCH_PARENT);
             LinearLayout.LayoutParams lineLp = new LinearLayout.LayoutParams(dp(1), ViewGroup.LayoutParams.MATCH_PARENT);
             LinearLayout.LayoutParams contLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f);
             if (I18n.isRtl(lang)) {
@@ -462,7 +478,7 @@ public class MainActivity extends Activity {
         } else {
             bodyLayout.setOrientation(LinearLayout.VERTICAL);
             navBar.setOrientation(LinearLayout.HORIZONTAL);
-            for (int i = 0; i < 5; i++) {
+            for (int i = 0; i < 6; i++) {
                 LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
                 lp.leftMargin = dp(2);
                 lp.rightMargin = dp(2);
@@ -476,7 +492,7 @@ public class MainActivity extends Activity {
             bodyLayout.addView(contentFrame, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
         }
         if (land) {
-            for (int i = 0; i < 5; i++) {
+            for (int i = 0; i < 6; i++) {
                 navItems[i].setPadding(dp(12), dp(10), dp(12), dp(10));
                 navLabels[i].setVisibility(View.VISIBLE);
             }
@@ -1001,6 +1017,228 @@ public class MainActivity extends Activity {
         pageDevices.addView(wrap);
     }
 
+    // ==================== HOTSPOT PAGE ====================
+
+    private void buildHotspotPage() {
+        pageHotspot = new ScrollView(this);
+        pageHotspot.setFillViewport(true);
+        pageHotspot.setBackgroundColor(C_BG);
+
+        LinearLayout wrap = new LinearLayout(this);
+        wrap.setOrientation(LinearLayout.VERTICAL);
+        wrap.setPadding(dp(16), dp(14), dp(16), dp(16));
+
+        // Controls card
+        LinearLayout ctrl = new LinearLayout(this);
+        ctrl.setOrientation(LinearLayout.VERTICAL);
+        ctrl.setBackground(roundBg(C_CARD, C_BLUE_BORDER, 2, 16));
+        ctrl.setPadding(dp(18), dp(16), dp(18), dp(16));
+
+        LinearLayout hdr = new LinearLayout(this);
+        hdr.setOrientation(LinearLayout.HORIZONTAL);
+        hdr.setGravity(Gravity.CENTER_VERTICAL);
+        ImageView ic = new ImageView(this);
+        ic.setImageResource(R.drawable.nav_hotspot_on);
+        LinearLayout.LayoutParams iclp = new LinearLayout.LayoutParams(dp(24), dp(24));
+        iclp.rightMargin = dp(8);
+        hdr.addView(ic, iclp);
+        txtHsTitle = new TextView(this);
+        txtHsTitle.setTextColor(C_TEXT);
+        txtHsTitle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 17);
+        txtHsTitle.setTypeface(Typeface.DEFAULT_BOLD);
+        hdr.addView(txtHsTitle, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        ctrl.addView(hdr);
+
+        txtHsSub = new TextView(this);
+        txtHsSub.setTextColor(C_MUTED);
+        txtHsSub.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+        txtHsSub.setPadding(0, dp(6), 0, dp(4));
+        ctrl.addView(txtHsSub);
+
+        txtHsNote = new TextView(this);
+        txtHsNote.setTextColor(C_GOLD);
+        txtHsNote.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
+        txtHsNote.setPadding(0, 0, 0, dp(12));
+        ctrl.addView(txtHsNote);
+
+        btnHsToggle = makeIconBtn(R.drawable.ic_signal, C_TEAL, C_TEAL_BORDER, C_TEAL_BORDER, Color.WHITE, 14, 10, 18, 11);
+        txtHsToggle = (TextView) btnHsToggle.getTag();
+        btnHsToggle.setOnClickListener(v -> toggleHotspot());
+        ctrl.addView(btnHsToggle, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        btnHsSys = makeBtn(C_BTN_DARK, C_NAV_ACTIVE, C_BORDER, C_TEXT, 12, 10);
+        btnHsSys.setOnClickListener(v -> HotspotManager.openSystemHotspotSettings(this));
+        LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        slp.topMargin = dp(8);
+        ctrl.addView(btnHsSys, slp);
+
+        txtHsStatus = new TextView(this);
+        txtHsStatus.setTextColor(C_MUTED);
+        txtHsStatus.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+        txtHsStatus.setTypeface(Typeface.DEFAULT_BOLD);
+        txtHsStatus.setGravity(Gravity.CENTER);
+        txtHsStatus.setPadding(0, dp(10), 0, 0);
+        ctrl.addView(txtHsStatus);
+
+        wrap.addView(ctrl);
+
+        // Credentials card (large & readable on X7 projector)
+        LinearLayout cred = new LinearLayout(this);
+        cred.setOrientation(LinearLayout.VERTICAL);
+        cred.setGravity(Gravity.CENTER_HORIZONTAL);
+        cred.setBackground(roundBg(C_CARD, C_TEAL_BORDER, 2, 16));
+        cred.setPadding(dp(18), dp(16), dp(18), dp(16));
+        LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        clp.topMargin = dp(12);
+
+        txtHsCredTitle = new TextView(this);
+        txtHsCredTitle.setTextColor(C_TEAL_BORDER);
+        txtHsCredTitle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
+        txtHsCredTitle.setTypeface(Typeface.DEFAULT_BOLD);
+        cred.addView(txtHsCredTitle);
+
+        txtHsSsidVal = new TextView(this);
+        txtHsSsidVal.setTextColor(C_TEXT);
+        txtHsSsidVal.setTextSize(TypedValue.COMPLEX_UNIT_SP, 20);
+        txtHsSsidVal.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
+        txtHsSsidVal.setGravity(Gravity.CENTER);
+        txtHsSsidVal.setPadding(0, dp(10), 0, dp(4));
+        cred.addView(txtHsSsidVal);
+
+        txtHsPassVal = new TextView(this);
+        txtHsPassVal.setTextColor(C_GOLD);
+        txtHsPassVal.setTextSize(TypedValue.COMPLEX_UNIT_SP, 20);
+        txtHsPassVal.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
+        txtHsPassVal.setGravity(Gravity.CENTER);
+        txtHsPassVal.setPadding(0, 0, 0, dp(6));
+        cred.addView(txtHsPassVal);
+
+        txtHsIpVal = new TextView(this);
+        txtHsIpVal.setTextColor(C_BLUE_BORDER);
+        txtHsIpVal.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
+        txtHsIpVal.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
+        txtHsIpVal.setGravity(Gravity.CENTER);
+        txtHsIpVal.setPadding(0, 0, 0, dp(8));
+        cred.addView(txtHsIpVal);
+
+        txtHsSteps = new TextView(this);
+        txtHsSteps.setTextColor(C_MUTED);
+        txtHsSteps.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+        txtHsSteps.setGravity(Gravity.CENTER);
+        txtHsSteps.setPadding(0, 0, 0, dp(12));
+        cred.addView(txtHsSteps);
+
+        LinearLayout actRow = new LinearLayout(this);
+        actRow.setOrientation(LinearLayout.HORIZONTAL);
+        btnHsGoRecv = makeBtn(C_TEAL, C_TEAL_BORDER, C_TEAL_BORDER, Color.WHITE, 12, 9);
+        btnHsGoRecv.setOnClickListener(v -> showTab(TAB_RECV));
+        btnHsGoSend = makeBtn(C_BLUE, C_BLUE_BORDER, C_BLUE_BORDER, Color.WHITE, 12, 9);
+        btnHsGoSend.setOnClickListener(v -> showTab(TAB_SEND));
+        LinearLayout.LayoutParams a1 = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        a1.rightMargin = dp(6);
+        LinearLayout.LayoutParams a2 = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        a2.leftMargin = dp(6);
+        actRow.addView(btnHsGoRecv, a1);
+        actRow.addView(btnHsGoSend, a2);
+        cred.addView(actRow, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        wrap.addView(cred, clp);
+        pageHotspot.addView(wrap);
+    }
+
+    private void toggleHotspot() {
+        if (hotspotManager.isActive() || hsStarting) {
+            hsStarting = false;
+            hsErrorKey = "";
+            hsErrorDetail = "";
+            hotspotManager.stop();
+            refreshHotspotUi();
+            refreshHeaderNetPill();
+            return;
+        }
+        if (!HotspotManager.isSupported()) {
+            hsErrorKey = "hotspot_err_api";
+            hsErrorDetail = "";
+            refreshHotspotUi();
+            return;
+        }
+        if (Build.VERSION.SDK_INT >= 23) {
+            String[] perms = HotspotManager.requiredPermissions();
+            List<String> missing = new ArrayList<>();
+            for (String p : perms) {
+                if (checkSelfPermission(p) != PackageManager.PERMISSION_GRANTED) {
+                    missing.add(p);
+                }
+            }
+            if (!missing.isEmpty()) {
+                hsStarting = true;
+                refreshHotspotUi();
+                requestPermissions(missing.toArray(new String[0]), REQ_HOTSPOT_PERM);
+                return;
+            }
+        }
+        startHotspotNow();
+    }
+
+    private void startHotspotNow() {
+        hsStarting = true;
+        hsErrorKey = "";
+        hsErrorDetail = "";
+        refreshHotspotUi();
+        hotspotManager.start(this, uiHandler, (active, ssid, pass, errKey, detail) -> uiHandler.post(() -> {
+            hsStarting = false;
+            hsErrorKey = errKey != null ? errKey : "";
+            hsErrorDetail = detail != null ? detail : "";
+            refreshHotspotUi();
+            refreshHeaderNetPill();
+            if (active) {
+                // SoftAP IP may take a moment to be assigned by Android
+                uiHandler.postDelayed(() -> {
+                    refreshHotspotUi();
+                    refreshHeaderNetPill();
+                }, 1200);
+                uiHandler.postDelayed(() -> {
+                    refreshHotspotUi();
+                    refreshHeaderNetPill();
+                }, 2600);
+            }
+        }));
+    }
+
+    private void refreshHotspotUi() {
+        if (txtHsStatus == null) return;
+        boolean active = hotspotManager.isActive();
+        if (active || hsStarting) {
+            txtHsToggle.setText(I18n.get(lang, "hotspot_stop"));
+            btnHsToggle.setBackground(focusBg(C_STOP_ACTIVE, C_STOP_ACTIVE, C_STOP_ACTIVE, C_GOLD, 10, 1));
+        } else {
+            txtHsToggle.setText(I18n.get(lang, "hotspot_start"));
+            btnHsToggle.setBackground(focusBg(C_TEAL, C_TEAL_BORDER, C_TEAL_BORDER, C_GOLD, 10, 1));
+        }
+
+        if (active) {
+            txtHsStatus.setTextColor(C_NET_GREEN);
+            txtHsStatus.setText("● " + I18n.get(lang, "hotspot_status_active"));
+        } else if (hsStarting) {
+            txtHsStatus.setTextColor(C_GOLD);
+            txtHsStatus.setText(I18n.get(lang, "hotspot_status_starting"));
+        } else if (!hsErrorKey.isEmpty()) {
+            txtHsStatus.setTextColor(C_STOP_FG);
+            String msg = I18n.get(lang, hsErrorKey);
+            if (!hsErrorDetail.isEmpty()) msg += " " + hsErrorDetail;
+            txtHsStatus.setText(msg);
+        } else {
+            txtHsStatus.setTextColor(C_MUTED);
+            txtHsStatus.setText(I18n.get(lang, "hotspot_status_idle"));
+        }
+
+        String ssid = active && !hotspotManager.getSsid().isEmpty() ? hotspotManager.getSsid() : "—";
+        String pw = active && !hotspotManager.getPass().isEmpty() ? hotspotManager.getPass() : "—";
+        txtHsSsidVal.setText(I18n.get(lang, "hotspot_ssid") + ": " + ssid);
+        txtHsPassVal.setText(I18n.get(lang, "hotspot_pass") + ": " + pw);
+        txtHsIpVal.setText("IP: " + localIpsText() + "  •  " + I18n.get(lang, "port") + ": " + STREAM_PORT);
+    }
+
     // ==================== SETTINGS PAGE ====================
 
     private void buildSettingsPage() {
@@ -1155,16 +1393,25 @@ public class MainActivity extends Activity {
         applyLanguage();
     }
 
+    private void refreshHeaderNetPill() {
+        List<String> ips = getLocalIpv4List();
+        String mainIp = ips.isEmpty() ? "—" : ips.get(0);
+        if (hotspotManager.isActive()) {
+            String ssid = hotspotManager.getSsid();
+            txtNetPill.setText(I18n.get(lang, "hotspot_badge_active") + " • " + (ssid.isEmpty() ? mainIp : ssid));
+        } else {
+            txtNetPill.setText(I18n.get(lang, ips.isEmpty() ? "net_none" : "net_ok") + " • " + mainIp);
+        }
+    }
+
     private void applyLanguage() {
         txtSubtitle.setText(I18n.get(lang, "subtitle"));
         txtExitBtn.setText(I18n.get(lang, "exit"));
         txtQuickBtn.setText(I18n.get(lang, "quick_connect"));
-        List<String> ips = getLocalIpv4List();
-        String mainIp = ips.isEmpty() ? "—" : ips.get(0);
-        txtNetPill.setText(I18n.get(lang, ips.isEmpty() ? "net_none" : "net_ok") + " • " + mainIp);
+        refreshHeaderNetPill();
 
-        String[] navKeys = {"nav_home", "nav_send", "nav_recv", "nav_devices", "nav_settings"};
-        for (int i = 0; i < 5; i++) {
+        String[] navKeys = {"nav_home", "nav_send", "nav_recv", "nav_devices", "nav_hotspot", "nav_settings"};
+        for (int i = 0; i < 6; i++) {
             navLabels[i].setText(I18n.get(lang, navKeys[i]));
         }
         refreshNavStyles();
@@ -1197,6 +1444,16 @@ public class MainActivity extends Activity {
         btnDevRefresh.setText(I18n.get(lang, "refresh"));
         renderDevicesList();
 
+        txtHsTitle.setText(I18n.get(lang, "hotspot_title"));
+        txtHsSub.setText(I18n.get(lang, "hotspot_subtitle"));
+        txtHsNote.setText(I18n.get(lang, "hotspot_note_android"));
+        btnHsSys.setText(I18n.get(lang, "hotspot_sys_btn"));
+        txtHsCredTitle.setText(I18n.get(lang, "hotspot_badge_active"));
+        txtHsSteps.setText(I18n.get(lang, "hotspot_steps"));
+        btnHsGoRecv.setText(I18n.get(lang, "nav_recv"));
+        btnHsGoSend.setText(I18n.get(lang, "nav_send"));
+        refreshHotspotUi();
+
         txtSetTitle.setText(I18n.get(lang, "settings_title"));
         txtSetLangLbl.setText(I18n.get(lang, "language"));
         txtSetResLbl.setText(I18n.get(lang, "resolution") + ":");
@@ -1222,9 +1479,15 @@ public class MainActivity extends Activity {
     }
 
     private void refreshNavStyles() {
-        int[] on = {R.drawable.nav_home_on, R.drawable.nav_send_on, R.drawable.nav_recv_on, R.drawable.nav_devices_on, R.drawable.nav_settings_on};
-        int[] off = {R.drawable.nav_home, R.drawable.nav_send, R.drawable.nav_recv, R.drawable.nav_devices, R.drawable.nav_settings};
-        for (int i = 0; i < 5; i++) {
+        int[] on = {
+                R.drawable.nav_home_on, R.drawable.nav_send_on, R.drawable.nav_recv_on,
+                R.drawable.nav_devices_on, R.drawable.nav_hotspot_on, R.drawable.nav_settings_on
+        };
+        int[] off = {
+                R.drawable.nav_home, R.drawable.nav_send, R.drawable.nav_recv,
+                R.drawable.nav_devices, R.drawable.nav_hotspot, R.drawable.nav_settings
+        };
+        for (int i = 0; i < 6; i++) {
             boolean active = i == currentTab;
             navItems[i].setBackground(focusBg(active ? C_NAV_ACTIVE : C_SURFACE, C_NAV_ACTIVE, active ? C_BORDER : C_SURFACE, C_GOLD, 10, active ? 1 : 0));
             navIcons[i].setImageResource(active ? on[i] : off[i]);
@@ -1242,6 +1505,7 @@ public class MainActivity extends Activity {
         pageSend.setVisibility(tab == TAB_SEND ? View.VISIBLE : View.GONE);
         pageRecv.setVisibility(tab == TAB_RECV ? View.VISIBLE : View.GONE);
         pageDevices.setVisibility(tab == TAB_DEVICES ? View.VISIBLE : View.GONE);
+        pageHotspot.setVisibility(tab == TAB_HOTSPOT ? View.VISIBLE : View.GONE);
         pageSettings.setVisibility(tab == TAB_SETTINGS ? View.VISIBLE : View.GONE);
 
         boolean fullRecv = (tab == TAB_RECV && recvStreaming);
@@ -1256,6 +1520,8 @@ public class MainActivity extends Activity {
             startReceiver();
         } else if (tab == TAB_DEVICES) {
             runDiscovery(false);
+        } else if (tab == TAB_HOTSPOT) {
+            refreshHotspotUi();
         }
         refreshStreamUi();
         refreshDeviceCards();
@@ -1687,6 +1953,30 @@ public class MainActivity extends Activity {
         }
     }
 
+    @Override
+    public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        if (requestCode == REQ_HOTSPOT_PERM) {
+            boolean granted = grantResults != null && grantResults.length > 0;
+            if (granted) {
+                for (int r : grantResults) {
+                    if (r != PackageManager.PERMISSION_GRANTED) {
+                        granted = false;
+                        break;
+                    }
+                }
+            }
+            if (granted) {
+                startHotspotNow();
+            } else {
+                hsErrorKey = "hotspot_err_perm";
+                hsErrorDetail = "";
+                hsStarting = false;
+                refreshHotspotUi();
+            }
+        }
+    }
+
     private void toggleFloatingMenu() {
         if (btnFloatingHome.getVisibility() == View.VISIBLE) hideFloatingMenu();
         else {
@@ -1709,6 +1999,17 @@ public class MainActivity extends Activity {
         return (m != null && !m.trim().isEmpty()) ? m.trim() : "Android";
     }
 
+    private int ipPriority(String ip) {
+        if (ip.startsWith("192.168.43.") || ip.startsWith("192.168.49.") || ip.startsWith("192.168.137.")) {
+            return 0;
+        }
+        if (ip.startsWith("192.168.")) return 1;
+        if (ip.startsWith("10.")) return 2;
+        if (ip.startsWith("172.")) return 3;
+        if (ip.startsWith("169.254.")) return 5;
+        return 4;
+    }
+
     private List<String> getLocalIpv4List() {
         List<String> out = new ArrayList<>();
         try {
@@ -1721,6 +2022,7 @@ public class MainActivity extends Activity {
                 }
             }
         } catch (Exception ignored) {}
+        Collections.sort(out, (a, b) -> Integer.compare(ipPriority(a), ipPriority(b)));
         return out;
     }
 
@@ -1781,6 +2083,7 @@ public class MainActivity extends Activity {
     protected void onDestroy() {
         stopReceiver();
         hideFloatingMenu();
+        hotspotManager.stop();
         ScreenCaptureService.listener = null;
         super.onDestroy();
     }

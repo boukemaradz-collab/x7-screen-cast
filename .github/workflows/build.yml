@@ -10,6 +10,12 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
+      - name: Verify Windows WiFiDirect WinRT type
+        shell: powershell
+        run: |
+          $null = [Windows.Devices.WiFiDirect.WiFiDirectAdvertisementPublisher, Windows.Devices.WiFiDirect, ContentType=WindowsRuntime]
+          $pub = [Windows.Devices.WiFiDirect.WiFiDirectAdvertisementPublisher]::new()
+          Write-Host "WinRT WiFiDirectAdvertisementPublisher loaded OK (Status=$($pub.Status))"
       - run: pip install -r sender/requirements.txt
       - run: pyinstaller --onefile --noconsole --name NoursoftdzScrCast --paths sender --icon assets/icon.ico --add-data "assets;assets" sender/sender.py
       - shell: pwsh
@@ -19,7 +25,7 @@ jobs:
       - uses: softprops/action-gh-release@v2
         with:
           tag_name: latest
-          name: Noursoftdz Scr Cast v3.0 (Latest)
+          name: Noursoftdz Scr Cast v3.1 (Latest)
           files: |
             dist/NoursoftdzScrCast.exe
             NoursoftdzScrCast.apk

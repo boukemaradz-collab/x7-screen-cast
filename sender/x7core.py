@@ -7,6 +7,7 @@ Protocol:
 import io
 import json
 import os
+import select
 import socket
 import struct
 import sys
@@ -15,7 +16,7 @@ import time
 
 APP_NAME = "Noursoftdz Scr Cast"
 APP_EMAIL = "noursoftdz@gmail.com"
-APP_VERSION = "3.0"
+APP_VERSION = "3.1"
 STREAM_PORT = 5000
 DISCOVERY_PORT = 5001
 MAX_FRAME_BYTES = 20_000_000
@@ -39,7 +40,15 @@ def resource_path(rel_path):
 
 
 def load_config():
-    defaults = {"lang": "ar", "last_ip": "", "quality": 65, "res": 1080, "fps": 20}
+    defaults = {
+        "lang": "ar",
+        "last_ip": "",
+        "quality": 65,
+        "res": 1080,
+        "fps": 20,
+        "hotspot_ssid": "DIRECT-NS-ScrCast",
+        "hotspot_pass": "12345678",
+    }
     try:
         with open(CONFIG_PATH, "r", encoding="utf-8") as fh:
             data = json.load(fh)
@@ -62,8 +71,31 @@ def save_config(cfg):
         pass
 
 
+def _ip_priority(ip):
+    """Rank hotspot & private LAN IPv4 addresses ahead of link-local (169.254.*)."""
+    if ip.startswith("192.168.137."):
+        return 0
+    if ip.startswith("192.168.43.") or ip.startswith("192.168.49."):
+        return 0
+    if ip.startswith("192.168."):
+        return 1
+    if ip.startswith("10."):
+        return 2
+    parts = ip.split(".")
+    if len(parts) == 4 and parts[0] == "172":
+        try:
+            second = int(parts[1])
+            if 16 <= second <= 31:
+                return 3
+        except ValueError:
+            pass
+    if ip.startswith("169.254."):
+        return 5
+    return 4
+
+
 def get_local_ipv4s():
-    """Return list of non-loopback IPv4 addresses on this machine."""
+    """Return list of non-loopback IPv4 addresses ordered with hotspot/LAN first."""
     ips = []
     try:
         infos = socket.getaddrinfo(socket.gethostname(), None, socket.AF_INET)
@@ -84,15 +116,19 @@ def get_local_ipv4s():
     except Exception:
         pass
     if not ips:
-        ips.append("127.0.0.1")
-    return ips
+        return ["127.0.0.1"]
+    # Preserve discovery order within each priority rank
+    indexed = list(enumerate(ips))
+    indexed.sort(key=lambda item: (_ip_priority(item[1]), item[0]))
+    return [ip for _, ip in indexed]
 
 
-def _broadcast_targets():
+def _broadcast_targets(ip=None):
     targets = ["255.255.255.255"]
-    for ip in get_local_ipv4s():
-        parts = ip.split(".")
-        if len(parts) == 4 and not ip.startswith("127."):
+    src_ips = [ip] if ip else get_local_ipv4s()
+    for addr in src_ips:
+        parts = addr.split(".")
+        if len(parts) == 4 and not addr.startswith("127."):
             bcast = f"{parts[0]}.{parts[1]}.{parts[2]}.255"
             if bcast not in targets:
                 targets.append(bcast)
@@ -100,45 +136,73 @@ def _broadcast_targets():
 
 
 def discover_devices(timeout=2.2, include_loopback=False):
-    """Broadcast UDP discovery and return deduplicated [(ip, name), ...]."""
+    """Multi-interface UDP discovery returning deduplicated [(ip, name), ...]."""
     found = {}
-    targets = _broadcast_targets()
-    if include_loopback:
-        targets.append("127.0.0.1")
+    sock_entries = []  # [(sock, targets), ...]
 
-    sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    # Default unbound socket covers primary route and loopback
+    base = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    base.setsockopt(socket.SOL_SOCKET, socket.SO_BROADCAST, 1)
+    base.setblocking(False)
+    base_targets = _broadcast_targets()
+    if include_loopback and "127.0.0.1" not in base_targets:
+        base_targets.append("127.0.0.1")
+    sock_entries.append((base, base_targets))
+
+    # One per-interface bound socket ensures virtual/hotspot NICs (e.g. 192.168.137.1) also broadcast
+    for ip in get_local_ipv4s():
+        if ip.startswith("127."):
+            continue
+        try:
+            us = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+            us.setsockopt(socket.SOL_SOCKET, socket.SO_BROADCAST, 1)
+            us.bind((ip, 0))
+            us.setblocking(False)
+            sock_entries.append((us, _broadcast_targets(ip)))
+        except Exception:
+            try:
+                us.close()
+            except Exception:
+                pass
+
+    all_socks = [s for s, _ in sock_entries]
     try:
-        sock.setsockopt(socket.SOL_SOCKET, socket.SO_BROADCAST, 1)
-        sock.settimeout(0.35)
         end = time.time() + timeout
         next_send = 0.0
         while time.time() < end:
             now = time.time()
             if now >= next_send:
-                for tgt in targets:
-                    try:
-                        sock.sendto(b"X7DISCOVER", (tgt, DISCOVERY_PORT))
-                    except Exception:
-                        pass
+                for sock, targets in sock_entries:
+                    for tgt in targets:
+                        try:
+                            sock.sendto(b"X7DISCOVER", (tgt, DISCOVERY_PORT))
+                        except Exception:
+                            pass
                 next_send = now + 0.6
+            wait = min(0.25, max(0.02, end - time.time()))
             try:
-                data, addr = sock.recvfrom(256)
-                text = data.decode("utf-8", errors="ignore").strip()
-                if text.startswith("X7RECEIVER"):
-                    parts = text.split("|", 1)
-                    name = parts[1].strip() if len(parts) > 1 and parts[1].strip() else "X7 Receiver"
-                    ip = addr[0]
-                    if ip not in found:
-                        found[ip] = name
-            except socket.timeout:
-                pass
+                readable, _, _ = select.select(all_socks, [], [], wait)
             except Exception:
                 break
+            for rs in readable:
+                while True:
+                    try:
+                        data, addr = rs.recvfrom(256)
+                    except (BlockingIOError, OSError):
+                        break
+                    text = data.decode("utf-8", errors="ignore").strip()
+                    if text.startswith("X7RECEIVER"):
+                        parts = text.split("|", 1)
+                        name = parts[1].strip() if len(parts) > 1 and parts[1].strip() else "X7 Receiver"
+                        rip = addr[0]
+                        if rip not in found:
+                            found[rip] = name
     finally:
-        try:
-            sock.close()
-        except Exception:
-            pass
+        for s in all_socks:
+            try:
+                s.close()
+            except Exception:
+                pass
     return list(found.items())
 
 

@@ -182,6 +182,16 @@ def icon_projector(color, size):
     return fin(img, size)
 
 
+def icon_hotspot(color, size):
+    img, d, k = canvas(size)
+    dot(d, k, 50, 50, 8, color)
+    arcs(d, k, 50, 50, [21, 35], -50, 50, color, 6.5)
+    arcs(d, k, 50, 50, [21, 35], 130, 230, color, 6.5)
+    d.line([(50 * k, 58 * k), (50 * k, 84 * k)], fill=color, width=int(6.5 * k))
+    d.line([(36 * k, 84 * k), (64 * k, 84 * k)], fill=color, width=int(6.5 * k))
+    return fin(img, size)
+
+
 def build_ui_icons():
     os.makedirs(UI_DIR, exist_ok=True)
     os.makedirs(RES_UI, exist_ok=True)
@@ -192,11 +202,13 @@ def build_ui_icons():
         "nav_send": icon_cast(GRAY, 48),
         "nav_recv": icon_cast(GRAY, 48),
         "nav_devices": icon_devices(GRAY, 48),
+        "nav_hotspot": icon_hotspot(GRAY, 48),
         "nav_settings": icon_settings(GRAY, 48),
         "nav_home_on": icon_home(WHITE, 48),
         "nav_send_on": icon_cast(WHITE, 48),
         "nav_recv_on": icon_cast(WHITE, 48),
         "nav_devices_on": icon_devices(WHITE, 48),
+        "nav_hotspot_on": icon_hotspot(WHITE, 48),
         "nav_settings_on": icon_settings(WHITE, 48),
         "ic_power": icon_power(RED, 40),
         "ic_bolt": icon_bolt(GRAY, 40),
