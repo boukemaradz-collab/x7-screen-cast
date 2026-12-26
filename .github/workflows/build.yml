@@ -8,13 +8,18 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
-        with: { python-version: '3.12' }
+        with:
+          python-version: '3.12'
       - run: pip install -r sender/requirements.txt
-      - run: pyinstaller --onefile --noconsole --name X7Sender sender/sender.py
+      - run: pyinstaller --onefile --noconsole --name X7ScreenCast --icon assets/icon.ico --add-data "assets;assets" sender/sender.py
+      - shell: pwsh
+        run: Copy-Item dist\X7ScreenCast.exe dist\X7Sender.exe -Force
       - uses: softprops/action-gh-release@v2
         with:
           tag_name: latest
-          name: Latest
+          name: X7 Screen Cast v2.0 (Latest)
           files: |
+            dist/X7ScreenCast.exe
+            X7ScreenCast.apk
             dist/X7Sender.exe
             X7Receiver.apk

@@ -1,0 +1,9 @@
+receiver/out/
+receiver/.gradle/
+receiver/local.properties
+dist/
+build/
+__pycache__/
+*.pyc
+*.idsig
+*.spec
