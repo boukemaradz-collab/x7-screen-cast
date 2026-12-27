@@ -23,8 +23,8 @@ echo "[2/5] Linking APK & generating R.java..."
   --java "$OUT/gen" \
   --min-sdk-version 21 \
   --target-sdk-version 33 \
-  --version-code 5 \
-  --version-name 3.1 \
+  --version-code 6 \
+  --version-name 3.2 \
   "$OUT/res.zip"
 
 echo "[3/5] Compiling Java sources..."

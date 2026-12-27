@@ -1,4 +1,4 @@
-# Noursoftdz Scr Cast v3.1
+# Noursoftdz Scr Cast v3.2
 
 **Contact:** `noursoftdz@gmail.com`
 
@@ -6,10 +6,10 @@
 
 ## المميزات (Features / Fonctionnalités)
 - **إنشاء شبكة مباشرة بدون راوتر (Direct Network / Hotspot):**
-  - **Windows:** إنشاء نقطة اتصال محلية عبر **Wi-Fi Direct Legacy AP** مع عرض اسم الشبكة (SSID)، كلمة المرور، عنوان IP، و**رمز QR** للاتصال السريع بالهاتف — بالإضافة إلى زر احتياطي لفتح إعدادات Mobile Hotspot في ويندوز.
+  - **Windows:** إنشاء نقطة اتصال محلية عبر **PyWinRT Wi-Fi Direct Legacy AP** مع قبول تلقائي لطلبات الاتصال (`WiFiDirectConnectionListener` + `WiFiDirectDevice.from_id_async`)، وعرض اسم الشبكة (SSID)، كلمة المرور، عنوان IP (`iphlpapi.dll`)، الأجهزة المتصلة، و**رمز QR** للاتصال السريع — بالإضافة إلى زر احتياطي لفتح إعدادات Mobile Hotspot في ويندوز. *(ملاحظة: الحاسوب هو المضيف للشبكة، لذلك لا تظهر في قائمة شبكات الواي فاي الخاصة به نفسه — اربط البروجكتور X7 أو الهاتف بها فقط.)*
   - **Android / X7 Projector:** إنشاء نقطة اتصال محلية عبر **`LocalOnlyHotspot`** (أندرويد 8+) مع عرض البيانات بخط واضح على الشاشة وزر احتياطي لفتح إعدادات نقطة الاتصال في النظام.
 - **تصميم حديث متكامل (Dashboard UI):** بطاقتان متقابلتان لإرسال الشاشة (أزرق) واستقبال الشاشة (أخضر فيروزي)، شريط إعدادات سريعة، قسم الأجهزة المتصلة، وزر اتصال سريع وخروج.
-- **وضعان في كل نسخة (Sender + Receiver):** عبر TCP (`5000`) وUDP (`5001`) مع اكتشاف متعدد الواجهات للعمل على الشبكة المباشرة بسلاسة.
+- **وضعان في كل نسخة (Sender + Receiver):** عبر TCP (`5000`) وUDP (`5001`) مع اكتشاف متعدد الواجهات + فحص ARP/unicast لعناوين الشبكة المباشرة لتجاوز تصفية البث في جدار حماية ويندوز.
 - **ثلاث لغات فورية:** العربية — English — Français.
 - **دعم ريموت البروجكتور (D-Pad):** مؤشر تركيز ذهبي واضح للتنقل عبر ريموت X7.
 
@@ -18,4 +18,4 @@
 - **Android / X7 Projector (`.apk`):** https://github.com/boukemaradz-collab/x7-screen-cast/releases/download/latest/NoursoftdzScrCast.apk
 - **صفحة الإصدارات (Releases):** https://github.com/boukemaradz-collab/x7-screen-cast/releases/tag/latest
 
-> الروابط السابقة (`X7ScreenCast.exe` / `X7ScreenCast.apk` / `X7Sender.exe` / `X7Receiver.apk`) تتحدث تلقائياً إلى الإصدار v3.1 أيضاً.
+> الروابط السابقة (`X7ScreenCast.exe` / `X7ScreenCast.apk` / `X7Sender.exe` / `X7Receiver.apk`) تتحدث تلقائياً إلى الإصدار v3.2 أيضاً.

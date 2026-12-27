@@ -6,7 +6,7 @@ import java.util.Map;
 public final class I18n {
     public static final String APP_NAME = "Noursoftdz Scr Cast";
     public static final String APP_EMAIL = "noursoftdz@gmail.com";
-    public static final String APP_VERSION = "3.1";
+    public static final String APP_VERSION = "3.2";
 
     private static final Map<String, Map<String, String>> STRINGS = new HashMap<>();
 
@@ -90,7 +90,7 @@ public final class I18n {
         ar.put("hotspot_err_disallowed", "النظام يمنع تشغيل نقطة الاتصال مباشرة. افتح إعدادات النظام.");
         ar.put("hotspot_err_no_channel", "لا توجد قناة واي فاي متاحة حالياً. أعد المحاولة.");
         ar.put("hotspot_err_generic", "تعذّر إنشاء الشبكة المباشرة:");
-        ar.put("hotspot_note_android", "ملاحظة: يولّد نظام أندرويد اسم الشبكة وكلمة المرور تلقائياً.");
+        ar.put("hotspot_note_android", "ملاحظة: يولّد أندرويد الاسم وكلمة المرور تلقائياً. هذا الجهاز هو المضيف للشبكة، لذلك لا تظهر في قائمة شبكاته — اربط الجهاز الآخر بها فقط.");
         ar.put("hotspot_steps", "1) اربط الجهاز الآخر بهذه الشبكة من إعدادات الواي فاي\n2) افتح «استقبال الشاشة» أو «إرسال الشاشة»");
         ar.put("hotspot_badge_active", "شبكة مباشرة");
         STRINGS.put("ar", ar);
@@ -174,7 +174,7 @@ public final class I18n {
         en.put("hotspot_err_disallowed", "Hotspot blocked by system policy. Open System Settings.");
         en.put("hotspot_err_no_channel", "No free Wi-Fi channel available. Try again.");
         en.put("hotspot_err_generic", "Could not start direct network:");
-        en.put("hotspot_note_android", "Note: Android automatically generates the local hotspot name and password.");
+        en.put("hotspot_note_android", "Note: Android auto-generates the name and password. This device hosts the network, so it will not appear in its own Wi-Fi list — connect the other device to it.");
         en.put("hotspot_steps", "1) Connect the other device to this Wi-Fi\n2) Open Receive Screen or Send Screen");
         en.put("hotspot_badge_active", "Direct Wi-Fi");
         STRINGS.put("en", en);
@@ -258,7 +258,7 @@ public final class I18n {
         fr.put("hotspot_err_disallowed", "Point d'accès bloqué par le système. Ouvrez les paramètres.");
         fr.put("hotspot_err_no_channel", "Aucun canal Wi-Fi libre. Réessayez.");
         fr.put("hotspot_err_generic", "Impossible de démarrer le réseau direct :");
-        fr.put("hotspot_note_android", "Remarque : Android génère automatiquement le nom et le mot de passe du point d'accès local.");
+        fr.put("hotspot_note_android", "Remarque : Android génère le nom et le mot de passe. Cet appareil héberge le réseau, il n'apparaît donc pas dans sa propre liste Wi-Fi — connectez-y l'autre appareil.");
         fr.put("hotspot_steps", "1) Connectez l'autre appareil à ce Wi-Fi\n2) Ouvrez Recevoir ou Envoyer l'écran");
         fr.put("hotspot_badge_active", "Wi-Fi Direct");
         STRINGS.put("fr", fr);

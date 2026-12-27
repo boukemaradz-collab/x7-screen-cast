@@ -2045,6 +2045,10 @@ public class MainActivity extends Activity {
             if (parts.length == 4) {
                 String b = parts[0] + "." + parts[1] + "." + parts[2] + ".255";
                 if (!targets.contains(b)) targets.add(b);
+                if (ip.startsWith("192.168.137.") || ip.startsWith("192.168.43.") || ip.startsWith("192.168.49.")) {
+                    String gw = parts[0] + "." + parts[1] + "." + parts[2] + ".1";
+                    if (!gw.equals(ip) && !targets.contains(gw)) targets.add(gw);
+                }
             }
         }
         return targets;

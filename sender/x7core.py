@@ -16,11 +16,12 @@ import time
 
 APP_NAME = "Noursoftdz Scr Cast"
 APP_EMAIL = "noursoftdz@gmail.com"
-APP_VERSION = "3.1"
+APP_VERSION = "3.2"
 STREAM_PORT = 5000
 DISCOVERY_PORT = 5001
 MAX_FRAME_BYTES = 20_000_000
 CONFIG_PATH = os.path.expanduser("~/.noursoftdz_scrcast.json")
+HOTSPOT_PREFIXES = ("192.168.137.", "192.168.43.", "192.168.49.")
 
 from x7i18n import TRANSLATIONS  # noqa: E402
 
@@ -71,11 +72,80 @@ def save_config(cfg):
         pass
 
 
+def _is_valid_ipv4(ip):
+    """Return True if ip is a dotted-quad IPv4 string."""
+    if not ip or not isinstance(ip, str):
+        return False
+    try:
+        socket.inet_aton(ip)
+    except OSError:
+        return False
+    return len(ip.split(".")) == 4
+
+
+def _subnet_broadcast(ip, mask):
+    """Compute dotted IPv4 broadcast address from IP and subnet mask."""
+    try:
+        ip_int = struct.unpack("!I", socket.inet_aton(ip))[0]
+        mask_int = struct.unpack("!I", socket.inet_aton(mask))[0]
+        if mask_int == 0 or mask_int == 0xFFFFFFFF:
+            return None
+        bcast_int = ip_int | (~mask_int & 0xFFFFFFFF)
+        return socket.inet_ntoa(struct.pack("!I", bcast_int))
+    except OSError:
+        return None
+
+
+def _windows_ip_addr_table():
+    """Return [(ip, mask), ...] from Windows iphlpapi GetIpAddrTable (empty off Windows)."""
+    if not sys.platform.startswith("win"):
+        return []
+    try:
+        import ctypes
+
+        class _MIB_IPADDRROW(ctypes.Structure):
+            _fields_ = [
+                ("dwAddr", ctypes.c_ubyte * 4),
+                ("dwIndex", ctypes.c_uint32),
+                ("dwMask", ctypes.c_ubyte * 4),
+                ("dwBCastAddr", ctypes.c_uint32),
+                ("dwReasmSize", ctypes.c_uint32),
+                ("unused1", ctypes.c_uint16),
+                ("wType", ctypes.c_uint16),
+            ]
+
+        iphlpapi = ctypes.windll.iphlpapi
+        size = ctypes.c_uint32(0)
+        rc = iphlpapi.GetIpAddrTable(None, ctypes.byref(size), False)
+        if rc != 122 or size.value < 4:  # ERROR_INSUFFICIENT_BUFFER
+            return []
+        buf = ctypes.create_string_buffer(size.value)
+        rc = iphlpapi.GetIpAddrTable(buf, ctypes.byref(size), False)
+        if rc != 0:
+            return []
+        count = ctypes.c_uint32.from_buffer_copy(buf, 0).value
+        row_size = ctypes.sizeof(_MIB_IPADDRROW)
+        results = []
+        for i in range(count):
+            off = 4 + i * row_size
+            if off + row_size > len(buf):
+                break
+            row = _MIB_IPADDRROW.from_buffer_copy(buf, off)
+            if row.wType & 0x0048:  # MIB_IPADDR_DISCONNECTED | MIB_IPADDR_DELETED
+                continue
+            ip = ".".join(str(b) for b in row.dwAddr)
+            mask = ".".join(str(b) for b in row.dwMask)
+            if ip == "0.0.0.0" or ip.startswith("127."):
+                continue
+            results.append((ip, mask))
+        return results
+    except Exception:
+        return []
+
+
 def _ip_priority(ip):
     """Rank hotspot & private LAN IPv4 addresses ahead of link-local (169.254.*)."""
-    if ip.startswith("192.168.137."):
-        return 0
-    if ip.startswith("192.168.43.") or ip.startswith("192.168.49."):
+    if ip.startswith(HOTSPOT_PREFIXES):
         return 0
     if ip.startswith("192.168."):
         return 1
@@ -97,6 +167,10 @@ def _ip_priority(ip):
 def get_local_ipv4s():
     """Return list of non-loopback IPv4 addresses ordered with hotspot/LAN first."""
     ips = []
+    if sys.platform.startswith("win"):
+        for ip, _mask in _windows_ip_addr_table():
+            if ip and not ip.startswith("127.") and ip not in ips:
+                ips.append(ip)
     try:
         infos = socket.getaddrinfo(socket.gethostname(), None, socket.AF_INET)
         for info in infos:
@@ -123,34 +197,147 @@ def get_local_ipv4s():
     return [ip for _, ip in indexed]
 
 
-def _broadcast_targets(ip=None):
+def _is_unicast_lan_ip(ip):
+    if not _is_valid_ipv4(ip):
+        return False
+    parts = [int(p) for p in ip.split(".")]
+    b0, b3 = parts[0], parts[3]
+    if b0 < 1 or b0 > 223 or b0 == 127:
+        return False
+    if b3 in (0, 255):
+        return False
+    if ip.startswith("169.254."):
+        return False
+    return True
+
+
+def get_arp_neighbors(exclude_ips=None):
+    """Return deduplicated dynamic unicast IPv4 ARP neighbors ordered by hotspot/LAN priority."""
+    excl = set(exclude_ips or ())
+    neighbors = []
+    if sys.platform.startswith("win"):
+        try:
+            import ctypes
+
+            class _MIB_IPNETROW(ctypes.Structure):
+                _fields_ = [
+                    ("dwIndex", ctypes.c_uint32),
+                    ("dwPhysAddrLen", ctypes.c_uint32),
+                    ("bPhysAddr", ctypes.c_ubyte * 8),
+                    ("dwAddr", ctypes.c_ubyte * 4),
+                    ("dwType", ctypes.c_uint32),
+                ]
+
+            iphlpapi = ctypes.windll.iphlpapi
+            size = ctypes.c_uint32(0)
+            rc = iphlpapi.GetIpNetTable(None, ctypes.byref(size), False)
+            if rc == 122 and size.value >= 4:  # ERROR_INSUFFICIENT_BUFFER
+                buf = ctypes.create_string_buffer(size.value)
+                rc = iphlpapi.GetIpNetTable(buf, ctypes.byref(size), False)
+                if rc == 0:
+                    count = ctypes.c_uint32.from_buffer_copy(buf, 0).value
+                    row_size = ctypes.sizeof(_MIB_IPNETROW)
+                    for i in range(count):
+                        off = 4 + i * row_size
+                        if off + row_size > len(buf):
+                            break
+                        row = _MIB_IPNETROW.from_buffer_copy(buf, off)
+                        if row.dwType != 3 or row.dwPhysAddrLen != 6:  # MIB_IPNET_TYPE_DYNAMIC
+                            continue
+                        ip = ".".join(str(b) for b in row.dwAddr)
+                        if ip not in excl and _is_unicast_lan_ip(ip) and ip not in neighbors:
+                            neighbors.append(ip)
+        except Exception:
+            pass
+    else:
+        try:
+            with open("/proc/net/arp", "r", encoding="utf-8", errors="ignore") as fh:
+                lines = fh.readlines()
+            for line in lines[1:]:
+                cols = line.split()
+                if len(cols) < 4:
+                    continue
+                ip, _hw, flags, mac = cols[0], cols[1], cols[2], cols[3]
+                if flags == "0x0" or mac == "00:00:00:00:00:00":
+                    continue
+                if ip not in excl and _is_unicast_lan_ip(ip) and ip not in neighbors:
+                    neighbors.append(ip)
+        except Exception:
+            pass
+    neighbors.sort(key=_ip_priority)
+    return neighbors
+
+
+def get_hotspot_clients_arp(local_ips=None):
+    """Return ARP neighbors currently on known direct-hotspot subnets."""
+    excl = set(local_ips if local_ips is not None else get_local_ipv4s())
+    return [ip for ip in get_arp_neighbors(exclude_ips=excl) if ip.startswith(HOTSPOT_PREFIXES)]
+
+
+def _ip_prefix24(ip):
+    parts = (ip or "").split(".")
+    return ".".join(parts[:3]) if len(parts) == 4 else ""
+
+
+def _broadcast_targets(ip=None, mask_map=None):
     targets = ["255.255.255.255"]
     src_ips = [ip] if ip else get_local_ipv4s()
+    mmap = mask_map or {}
     for addr in src_ips:
-        parts = addr.split(".")
-        if len(parts) == 4 and not addr.startswith("127."):
+        if not _is_valid_ipv4(addr) or addr.startswith("127."):
+            continue
+        bcast = None
+        if addr in mmap:
+            bcast = _subnet_broadcast(addr, mmap[addr])
+        if not bcast:
+            parts = addr.split(".")
             bcast = f"{parts[0]}.{parts[1]}.{parts[2]}.255"
-            if bcast not in targets:
-                targets.append(bcast)
+        if bcast not in targets:
+            targets.append(bcast)
     return targets
 
 
-def discover_devices(timeout=2.2, include_loopback=False):
-    """Multi-interface UDP discovery returning deduplicated [(ip, name), ...]."""
+def discover_devices(timeout=2.2, include_loopback=False, extra_hosts=None):
+    """Multi-interface UDP broadcast + ARP/unicast discovery returning [(ip, name), ...]."""
     found = {}
     sock_entries = []  # [(sock, targets), ...]
 
-    # Default unbound socket covers primary route and loopback
+    mask_map = dict(_windows_ip_addr_table()) if sys.platform.startswith("win") else {}
+    local_ips = get_local_ipv4s()
+    local_prefixes = {_ip_prefix24(ip) for ip in local_ips if not ip.startswith("127.")}
+
+    extra_valid = []
+    for host in (extra_hosts or []):
+        h = (host or "").strip()
+        if _is_valid_ipv4(h) and h not in extra_valid:
+            extra_valid.append(h)
+
+    arp_candidates = []
+    for nip in get_arp_neighbors(exclude_ips=set(local_ips)):
+        if _ip_prefix24(nip) in local_prefixes or nip.startswith(HOTSPOT_PREFIXES):
+            arp_candidates.append(nip)
+
+    unicast_targets = []
+    for h in extra_valid + arp_candidates:
+        if h not in unicast_targets:
+            unicast_targets.append(h)
+        if len(unicast_targets) >= 64:
+            break
+
+    # Default unbound socket covers primary route, extra_hosts, hotspot ARP, and loopback
     base = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
     base.setsockopt(socket.SOL_SOCKET, socket.SO_BROADCAST, 1)
     base.setblocking(False)
-    base_targets = _broadcast_targets()
+    base_targets = _broadcast_targets(mask_map=mask_map)
+    for h in extra_valid + [ip for ip in arp_candidates if ip.startswith(HOTSPOT_PREFIXES)]:
+        if h not in base_targets:
+            base_targets.append(h)
     if include_loopback and "127.0.0.1" not in base_targets:
         base_targets.append("127.0.0.1")
     sock_entries.append((base, base_targets))
 
-    # One per-interface bound socket ensures virtual/hotspot NICs (e.g. 192.168.137.1) also broadcast
-    for ip in get_local_ipv4s():
+    # One per-interface bound socket ensures virtual/hotspot NICs (e.g. 192.168.137.1) also probe
+    for ip in local_ips:
         if ip.startswith("127."):
             continue
         try:
@@ -158,7 +345,12 @@ def discover_devices(timeout=2.2, include_loopback=False):
             us.setsockopt(socket.SOL_SOCKET, socket.SO_BROADCAST, 1)
             us.bind((ip, 0))
             us.setblocking(False)
-            sock_entries.append((us, _broadcast_targets(ip)))
+            targets = _broadcast_targets(ip, mask_map=mask_map)
+            pfx = _ip_prefix24(ip)
+            for uip in unicast_targets:
+                if _ip_prefix24(uip) == pfx and uip not in targets:
+                    targets.append(uip)
+            sock_entries.append((us, targets))
         except Exception:
             try:
                 us.close()

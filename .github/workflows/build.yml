@@ -10,14 +10,21 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - name: Verify Windows WiFiDirect WinRT type
-        shell: powershell
-        run: |
-          $null = [Windows.Devices.WiFiDirect.WiFiDirectAdvertisementPublisher, Windows.Devices.WiFiDirect, ContentType=WindowsRuntime]
-          $pub = [Windows.Devices.WiFiDirect.WiFiDirectAdvertisementPublisher]::new()
-          Write-Host "WinRT WiFiDirectAdvertisementPublisher loaded OK (Status=$($pub.Status))"
       - run: pip install -r sender/requirements.txt
-      - run: pyinstaller --onefile --noconsole --name NoursoftdzScrCast --paths sender --icon assets/icon.ico --add-data "assets;assets" sender/sender.py
+      - name: Run Python self-test (PyWinRT + iphlpapi + QR)
+        shell: pwsh
+        run: |
+          python sender/sender.py --selftest selftest_src.txt
+          $code = $LASTEXITCODE
+          if (Test-Path selftest_src.txt) { Get-Content selftest_src.txt }
+          if ($code -ne 0) { exit $code }
+      - run: pyinstaller --onefile --noconsole --name NoursoftdzScrCast --paths sender --icon assets/icon.ico --add-data "assets;assets" --collect-all winrt sender/sender.py
+      - name: Verify frozen EXE self-test
+        shell: pwsh
+        run: |
+          $p = Start-Process -FilePath dist\NoursoftdzScrCast.exe -ArgumentList "--selftest","selftest_exe.txt" -Wait -PassThru
+          if (Test-Path selftest_exe.txt) { Get-Content selftest_exe.txt }
+          if ($p.ExitCode -ne 0) { exit $p.ExitCode }
       - shell: pwsh
         run: |
           Copy-Item dist\NoursoftdzScrCast.exe dist\X7ScreenCast.exe -Force
@@ -25,7 +32,7 @@ jobs:
       - uses: softprops/action-gh-release@v2
         with:
           tag_name: latest
-          name: Noursoftdz Scr Cast v3.1 (Latest)
+          name: Noursoftdz Scr Cast v3.2 (Latest)
           files: |
             dist/NoursoftdzScrCast.exe
             NoursoftdzScrCast.apk
