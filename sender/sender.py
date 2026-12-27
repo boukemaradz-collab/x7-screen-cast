@@ -1,4 +1,4 @@
-"""Noursoftdz Scr Cast v3.2 - Desktop Sender & Receiver (Windows / Linux).
+"""Noursoftdz Scr Cast v3.3 - Desktop Sender & Receiver (Windows / Linux).
 
 Contact: noursoftdz@gmail.com
 Protocol:
@@ -36,6 +36,7 @@ from x7core import (  # noqa: E402,F401
     load_config,
     recv_exact,
     resource_path,
+    same_subnet_any,
     save_config,
 )
 from x7i18n import TRANSLATIONS  # noqa: E402
@@ -346,6 +347,8 @@ class NoursoftApp:
         self._ui_pump_id = None
         self._icons = {}
         self._quick_connect_pending = False
+        self._ip_user_chosen = False
+        self._hotspot_was_active = False
 
         self._load_icons()
         self._setup_window()
@@ -772,6 +775,7 @@ class NoursoftApp:
             highlightthickness=1, highlightbackground=C["card_border"], highlightcolor=C["blue_border"],
         )
         self.entry_send_ip.pack(side="left", ipady=5, padx=(0, 10))
+        self.entry_send_ip.bind("<KeyRelease>", lambda _e: setattr(self, "_ip_user_chosen", bool(self._extract_ip(self.var_ip.get()))))
         self.btn_send_discover = self._btn(
             row_ip, text="", command=lambda: self._start_discovery(silent=False),
             bg_outer=C["card"], fill=C["btn_dark"], hover_fill=C["btn_dark_hover"],
@@ -1123,6 +1127,10 @@ class NoursoftApp:
             )
 
     def _on_hotspot_update(self, _status, _ssid, _pw, _err_key, _err_detail):
+        if self.hotspot.active != self._hotspot_was_active:
+            self._hotspot_was_active = self.hotspot.active
+            self._ip_user_chosen = False
+            self.root.after(800, lambda: self._start_discovery(silent=True))
         self._refresh_hotspot_ui()
         self._refresh_header_net_pill()
 
@@ -1335,8 +1343,10 @@ class NoursoftApp:
     def _on_dest_combo_pick(self):
         ip = self._extract_ip(self.var_ip.get())
         if ip:
+            self._ip_user_chosen = True
             self.var_ip.set(ip)
             self._save_prefs()
+            self._render_send_chips()
 
     def set_language(self, code):
         if code not in TRANSLATIONS:
@@ -1522,6 +1532,8 @@ class NoursoftApp:
             self._start_discovery(silent=False)
         elif page_key == "send":
             self._render_send_chips()
+            if not (self.streamer and self.streamer.running):
+                self._start_discovery(silent=True)
         self._refresh_device_cards()
         self._refresh_stream_ui()
 
@@ -1542,12 +1554,26 @@ class NoursoftApp:
         threading.Thread(target=worker, daemon=True).start()
 
     def _on_discovery_done(self, devices):
+        if self.hotspot.active:
+            devices = sorted(devices, key=lambda d: (0 if d[0].startswith(HOTSPOT_PREFIXES) else 1))
         self._discovered = devices
         combo_vals = [f"{name} ({ip})" for ip, name in devices]
         self.cmb_home_dest["values"] = combo_vals
-        if not self._extract_ip(self.var_ip.get()) and devices:
-            self.var_ip.set(devices[0][0])
-            self._save_prefs()
+
+        streaming = self.streamer is not None and self.streamer.running
+        if devices and not streaming:
+            cur = self._extract_ip(self.var_ip.get())
+            found_ips = [ip for ip, _ in devices]
+            local_ips = get_local_ipv4s()
+            should_replace = (
+                (not cur)
+                or (cur not in found_ips and (not self._ip_user_chosen or not same_subnet_any(cur, local_ips)))
+                or (self.hotspot.active and not cur.startswith(HOTSPOT_PREFIXES) and devices[0][0].startswith(HOTSPOT_PREFIXES))
+            )
+            if should_replace:
+                self.var_ip.set(devices[0][0])
+                self._ip_user_chosen = False
+                self._save_prefs()
 
         if devices:
             self.lbl_send_disc.config(text=f"{self.t('found_devices')}: {len(devices)}", fg=C["net_border"])
@@ -1564,14 +1590,22 @@ class NoursoftApp:
             self._quick_connect_pending = False
             if devices:
                 self.var_ip.set(devices[0][0])
+                self._ip_user_chosen = False
                 self._save_prefs()
                 self._start_stream_from_ui()
             else:
                 self.show_page("send")
 
     def _quick_connect(self):
-        ip = self._extract_ip(self.var_ip.get())
-        if ip:
+        cur = self._extract_ip(self.var_ip.get())
+        found_ips = [ip for ip, _ in self._discovered]
+        local_ips = get_local_ipv4s()
+        if cur and (cur in found_ips or same_subnet_any(cur, local_ips)):
+            self._start_stream_from_ui()
+        elif self._discovered:
+            self.var_ip.set(self._discovered[0][0])
+            self._ip_user_chosen = False
+            self._save_prefs()
             self._start_stream_from_ui()
         else:
             self._quick_connect_pending = True
@@ -1580,13 +1614,22 @@ class NoursoftApp:
     def _render_send_chips(self):
         for ch in self.send_chips.winfo_children():
             ch.destroy()
+        cur = self._extract_ip(self.var_ip.get())
         for ip, name in self._discovered:
+            selected = bool(cur and ip == cur)
+            chip_txt = f"✓ {name}  ({ip})" if selected else f"{name}  ({ip})"
+            chip_w = max(245, min(460, len(chip_txt) * 9 + 30))
             b = self._btn(
-                self.send_chips, text=f"{name}  ({ip})",
+                self.send_chips,
+                text=chip_txt,
                 command=lambda a=ip: self._select_dest(a),
-                bg_outer=C["card"], fill=C["input"], hover_fill=C["blue"],
-                fg=C["text"], border=C["card_border"], border_w=1, radius=9,
-                width=220, height=32, font=(FONT_FAMILY, 9, "bold"),
+                bg_outer=C["card"],
+                fill=C["blue"] if selected else C["input"],
+                hover_fill=C["blue_hover"] if selected else C["blue"],
+                fg=C["text"],
+                border=C["blue_border"] if selected else C["card_border"],
+                border_w=1, radius=9,
+                width=chip_w, height=32, font=(FONT_FAMILY, 9, "bold"),
             )
             b.pack(side="left", padx=4, pady=2)
 
@@ -1619,8 +1662,11 @@ class NoursoftApp:
             ).pack(side="left", padx=6)
 
     def _select_dest(self, ip):
+        self._ip_user_chosen = True
         self.var_ip.set(ip)
         self._save_prefs()
+        self._render_send_chips()
+        self._refresh_device_cards()
 
     def _pick_device_card(self, kind):
         ip = self.dev_cards[kind].get("ip")
@@ -1664,6 +1710,11 @@ class NoursoftApp:
         if not ip:
             self.messagebox.showwarning(self.t("warn_ip_title"), self.t("warn_ip_msg"))
             return
+        if self._discovered and ip not in [d[0] for d in self._discovered] and not same_subnet_any(ip, get_local_ipv4s()):
+            ip = self._discovered[0][0]
+            self._ip_user_chosen = False
+            self.var_ip.set(ip)
+            self._render_send_chips()
         self.var_ip.set(ip)
         self._save_prefs()
         sel = self.cmb_monitor.current()
@@ -1880,8 +1931,13 @@ def run_selftest(out_path):
         "errors": [],
     }
     try:
-        if APP_VERSION != "3.2":
+        if APP_VERSION != "3.3":
             report["errors"].append(f"Unexpected APP_VERSION: {APP_VERSION}")
+
+        if not same_subnet_any("192.168.137.94", ["192.168.137.1"]):
+            report["errors"].append("same_subnet_any failed positive hotspot check")
+        if same_subnet_any("192.168.100.122", ["192.168.137.1"]):
+            report["errors"].append("same_subnet_any failed negative cross-subnet check")
 
         report["local_ipv4s"] = get_local_ipv4s()
         report["arp_neighbors"] = get_arp_neighbors()

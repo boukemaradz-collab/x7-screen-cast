@@ -17,8 +17,10 @@ import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.text.Editable;
 import android.text.InputType;
 import android.text.TextUtils;
+import android.text.TextWatcher;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.KeyEvent;
@@ -104,6 +106,8 @@ public class MainActivity extends Activity {
     private String senderState = "ready";
     private String senderDetail = "";
     private String pendingTargetIp = "";
+    private boolean ipUserChosen = false;
+    private boolean updatingIpText = false;
 
     // Shell views
     private LinearLayout rootLayout, headerBar, footerBar, bodyLayout, navBar;
@@ -183,6 +187,10 @@ public class MainActivity extends Activity {
         ScreenCaptureService.listener = (state, detail) -> uiHandler.post(() -> {
             senderState = state;
             senderDetail = detail != null ? detail : "";
+            if (("stopped".equals(state) || "error".equals(state) || "perm_denied".equals(state))
+                    && !ScreenCaptureService.isRunning && !recvRunning) {
+                startReceiver();
+            }
             refreshStreamUi();
             refreshDeviceCards();
         });
@@ -204,6 +212,7 @@ public class MainActivity extends Activity {
 
         applyLanguage();
         showTab(TAB_HOME);
+        startReceiver();
         runDiscovery(true);
     }
 
@@ -798,6 +807,15 @@ public class MainActivity extends Activity {
         editTargetIp.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
         editTargetIp.setBackground(focusBg(C_INPUT, C_INPUT, C_BORDER, C_BLUE_BORDER, 10, 1));
         editTargetIp.setPadding(dp(12), dp(9), dp(12), dp(9));
+        editTargetIp.addTextChangedListener(new TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
+            @Override public void onTextChanged(CharSequence s, int start, int before, int count) {}
+            @Override public void afterTextChanged(Editable s) {
+                if (!updatingIpText) {
+                    ipUserChosen = !s.toString().trim().isEmpty();
+                }
+            }
+        });
         LinearLayout.LayoutParams etLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
         etLp.rightMargin = dp(8);
         ipRow.addView(editTargetIp, etLp);
@@ -1151,6 +1169,7 @@ public class MainActivity extends Activity {
             hsStarting = false;
             hsErrorKey = "";
             hsErrorDetail = "";
+            ipUserChosen = false;
             hotspotManager.stop();
             refreshHotspotUi();
             refreshHeaderNetPill();
@@ -1189,6 +1208,7 @@ public class MainActivity extends Activity {
             hsStarting = false;
             hsErrorKey = errKey != null ? errKey : "";
             hsErrorDetail = detail != null ? detail : "";
+            ipUserChosen = false;
             refreshHotspotUi();
             refreshHeaderNetPill();
             if (active) {
@@ -1497,7 +1517,7 @@ public class MainActivity extends Activity {
 
     private void showTab(int tab) {
         if (currentTab == TAB_RECV && tab != TAB_RECV) {
-            stopReceiver();
+            disconnectActiveClient();
             hideFloatingMenu();
         }
         currentTab = tab;
@@ -1515,11 +1535,19 @@ public class MainActivity extends Activity {
         if (tab == TAB_RECV) {
             txtRecvIpBig.setText(localIpsText());
             txtRecvWaitTitle.setText(I18n.get(lang, "recv_waiting_title"));
-            recvWaitCard.setVisibility(View.VISIBLE);
-            imgStream.setImageDrawable(null);
-            startReceiver();
+            if (!recvStreaming) {
+                recvWaitCard.setVisibility(View.VISIBLE);
+                imgStream.setImageDrawable(null);
+            }
+            if (!recvRunning && !ScreenCaptureService.isRunning) {
+                startReceiver();
+            }
         } else if (tab == TAB_DEVICES) {
             runDiscovery(false);
+        } else if (tab == TAB_SEND) {
+            if (!ScreenCaptureService.isRunning) {
+                runDiscovery(true);
+            }
         } else if (tab == TAB_HOTSPOT) {
             refreshHotspotUi();
         }
@@ -1636,6 +1664,13 @@ public class MainActivity extends Activity {
         if (ds != null) try { ds.close(); } catch (Exception ignored) {}
     }
 
+    private void disconnectActiveClient() {
+        recvStreaming = false;
+        Socket cs = activeClientSocket;
+        activeClientSocket = null;
+        if (cs != null) try { cs.close(); } catch (Exception ignored) {}
+    }
+
     private void serveTcp() {
         while (recvRunning) {
             ServerSocket ss = null;
@@ -1652,11 +1687,12 @@ public class MainActivity extends Activity {
                         DataInputStream in = new DataInputStream(new BufferedInputStream(s.getInputStream(), 1 << 16));
                         recvStreaming = true;
                         uiHandler.post(() -> {
-                            if (currentTab == TAB_RECV) {
-                                setChromeVisibility(false);
-                                recvWaitCard.setVisibility(View.GONE);
-                                hideFloatingMenu();
+                            if (currentTab != TAB_RECV) {
+                                showTab(TAB_RECV);
                             }
+                            setChromeVisibility(false);
+                            recvWaitCard.setVisibility(View.GONE);
+                            hideFloatingMenu();
                         });
                         while (recvRunning) {
                             int len = in.readInt();
@@ -1725,9 +1761,39 @@ public class MainActivity extends Activity {
 
     // ==================== SENDER & DISCOVERY ====================
 
+    private void setTargetIpProgrammatically(String ip) {
+        updatingIpText = true;
+        editTargetIp.setText(ip);
+        prefs.edit().putString("last_ip", ip).apply();
+        updatingIpText = false;
+    }
+
+    private boolean isSameSubnetAny(String targetIp, List<String> localIps) {
+        if (targetIp == null) return false;
+        String[] tp = targetIp.trim().split("\\.");
+        if (tp.length != 4) return false;
+        String tPrefix = tp[0] + "." + tp[1] + "." + tp[2] + ".";
+        for (String lip : localIps) {
+            if (lip == null || lip.startsWith("127.")) continue;
+            String[] lp = lip.trim().split("\\.");
+            if (lp.length == 4 && (lp[0] + "." + lp[1] + "." + lp[2] + ".").equals(tPrefix)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     private void quickConnect() {
         String ip = editTargetIp.getText().toString().trim();
-        if (!ip.isEmpty()) {
+        List<String> localIps = getLocalIpv4List();
+        boolean validCurrent = !ip.isEmpty() && (discovered.containsKey(ip) || isSameSubnetAny(ip, localIps));
+        if (validCurrent) {
+            startAndroidSender();
+        } else if (!discovered.isEmpty()) {
+            String first = discovered.keySet().iterator().next();
+            ipUserChosen = false;
+            setTargetIpProgrammatically(first);
+            renderSendChips();
             startAndroidSender();
         } else {
             quickConnectPending = true;
@@ -1747,6 +1813,14 @@ public class MainActivity extends Activity {
     private void startAndroidSender() {
         if (ScreenCaptureService.isRunning) return;
         String ip = editTargetIp.getText().toString().trim();
+        if (!ip.isEmpty() && !discovered.isEmpty()
+                && !discovered.containsKey(ip)
+                && !isSameSubnetAny(ip, getLocalIpv4List())) {
+            ip = discovered.keySet().iterator().next();
+            ipUserChosen = false;
+            setTargetIpProgrammatically(ip);
+            renderSendChips();
+        }
         if (ip.isEmpty()) {
             senderState = "missing_ip";
             showTab(TAB_SEND);
@@ -1771,6 +1845,9 @@ public class MainActivity extends Activity {
         }
         senderState = "stopped";
         senderDetail = "";
+        if (!recvRunning) {
+            startReceiver();
+        }
         refreshStreamUi();
         refreshDeviceCards();
     }
@@ -1783,6 +1860,7 @@ public class MainActivity extends Activity {
         }
         new Thread(() -> {
             Map<String, String> found = new LinkedHashMap<>();
+            List<String> myIps = getLocalIpv4List();
             List<String> targets = broadcastTargets();
             DatagramSocket u = null;
             try {
@@ -1812,7 +1890,7 @@ public class MainActivity extends Activity {
                             int idx = text.indexOf('|');
                             if (idx >= 0 && idx + 1 < text.length()) name = text.substring(idx + 1).trim();
                             String ip = resp.getAddress().getHostAddress();
-                            if (!found.containsKey(ip)) found.put(ip, name);
+                            if (!myIps.contains(ip) && !found.containsKey(ip)) found.put(ip, name);
                         }
                     } catch (SocketTimeoutException ignored) {}
                 }
@@ -1824,10 +1902,36 @@ public class MainActivity extends Activity {
         }, "NourDiscover").start();
     }
 
+    private void renderSendChips() {
+        sendChipsRow.removeAllViews();
+        String cur = editTargetIp.getText().toString().trim();
+        for (Map.Entry<String, String> e : discovered.entrySet()) {
+            final String ip = e.getKey();
+            boolean selected = !cur.isEmpty() && cur.equals(ip);
+            Button chip = makeBtn(
+                    selected ? C_BLUE : C_INPUT,
+                    C_BLUE,
+                    selected ? C_BLUE_BORDER : C_BORDER,
+                    C_TEXT,
+                    11,
+                    8
+            );
+            chip.setText((selected ? "✓ " : "") + e.getValue() + "  (" + ip + ")");
+            chip.setOnClickListener(v -> {
+                ipUserChosen = true;
+                setTargetIpProgrammatically(ip);
+                renderSendChips();
+                refreshStreamUi();
+            });
+            LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            clp.topMargin = dp(6);
+            sendChipsRow.addView(chip, clp);
+        }
+    }
+
     private void onDiscoveryDone(Map<String, String> found) {
         discovered.clear();
         discovered.putAll(found);
-        sendChipsRow.removeAllViews();
 
         if (found.isEmpty()) {
             txtSendDiscStatus.setTextColor(C_MUTED);
@@ -1837,25 +1941,15 @@ public class MainActivity extends Activity {
             txtSendDiscStatus.setTextColor(C_NET_GREEN);
             txtSendDiscStatus.setText(I18n.get(lang, "found_devices"));
             txtDevPageHint.setText(I18n.get(lang, "devices_hint"));
-            if (editTargetIp.getText().toString().trim().isEmpty()) {
-                String first = found.keySet().iterator().next();
-                editTargetIp.setText(first);
-                prefs.edit().putString("last_ip", first).apply();
-            }
-            for (Map.Entry<String, String> e : found.entrySet()) {
-                final String ip = e.getKey();
-                Button chip = makeBtn(C_INPUT, C_BLUE, C_BORDER, C_TEXT, 11, 8);
-                chip.setText(e.getValue() + "  (" + ip + ")");
-                chip.setOnClickListener(v -> {
-                    editTargetIp.setText(ip);
-                    prefs.edit().putString("last_ip", ip).apply();
-                    refreshStreamUi();
-                });
-                LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-                clp.topMargin = dp(6);
-                sendChipsRow.addView(chip, clp);
+            String cur = editTargetIp.getText().toString().trim();
+            List<String> localIps = getLocalIpv4List();
+            String first = found.keySet().iterator().next();
+            if (cur.isEmpty() || (!found.containsKey(cur) && (!ipUserChosen || !isSameSubnetAny(cur, localIps)))) {
+                ipUserChosen = false;
+                setTargetIpProgrammatically(first);
             }
         }
+        renderSendChips();
         renderDevicesList();
         refreshDeviceCards();
         refreshStreamUi();
@@ -1936,6 +2030,7 @@ public class MainActivity extends Activity {
         super.onActivityResult(requestCode, resultCode, data);
         if (requestCode == REQ_MEDIA_PROJECTION) {
             if (resultCode == RESULT_OK && data != null) {
+                stopReceiver();
                 Intent svc = new Intent(this, ScreenCaptureService.class);
                 svc.putExtra(ScreenCaptureService.EXTRA_RESULT_CODE, resultCode);
                 svc.putExtra(ScreenCaptureService.EXTRA_RESULT_DATA, data);

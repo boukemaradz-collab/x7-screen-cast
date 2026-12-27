@@ -16,7 +16,7 @@ import time
 
 APP_NAME = "Noursoftdz Scr Cast"
 APP_EMAIL = "noursoftdz@gmail.com"
-APP_VERSION = "3.2"
+APP_VERSION = "3.3"
 STREAM_PORT = 5000
 DISCOVERY_PORT = 5001
 MAX_FRAME_BYTES = 20_000_000
@@ -277,6 +277,21 @@ def get_hotspot_clients_arp(local_ips=None):
 def _ip_prefix24(ip):
     parts = (ip or "").split(".")
     return ".".join(parts[:3]) if len(parts) == 4 else ""
+
+
+def same_subnet_any(target_ip, local_ips=None):
+    """Return True if target_ip shares a /24 prefix with any non-loopback local IPv4."""
+    t_ip = (target_ip or "").strip()
+    if not _is_valid_ipv4(t_ip):
+        return False
+    t_pfx = _ip_prefix24(t_ip)
+    ips = local_ips if local_ips is not None else get_local_ipv4s()
+    for lip in ips:
+        if not lip or lip.startswith("127."):
+            continue
+        if _ip_prefix24(lip) == t_pfx:
+            return True
+    return False
 
 
 def _broadcast_targets(ip=None, mask_map=None):
