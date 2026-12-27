@@ -1,4 +1,4 @@
-"""Noursoftdz Scr Cast v3.3 - Desktop Sender & Receiver (Windows / Linux).
+"""Noursoftdz Scr Cast v3.4 - Desktop Sender & Receiver (Windows / Linux).
 
 Contact: noursoftdz@gmail.com
 Protocol:
@@ -423,7 +423,7 @@ class NoursoftApp:
         return [(1, 0, 0)]
 
     def _setup_window(self):
-        self.root.title(APP_NAME)
+        self.root.title(f"{APP_NAME} V{APP_VERSION}")
         self.root.geometry("1220x720")
         self.root.minsize(1060, 660)
         self.root.configure(bg=C["bg"])
@@ -1370,7 +1370,7 @@ class NoursoftApp:
         self.pill_net.canvas.configure(width=pill_w)
 
     def apply_language(self):
-        self.root.title(APP_NAME)
+        self.root.title(f"{APP_NAME} V{APP_VERSION}")
         self.lbl_subtitle.config(text=self.t("subtitle"))
         self.btn_exit.configure_btn(text=self.t("exit"))
         self.btn_quick.configure_btn(text=self.t("quick_connect"))
@@ -1931,7 +1931,11 @@ def run_selftest(out_path):
         "errors": [],
     }
     try:
-        if APP_VERSION != "3.3":
+        import re
+
+        if not re.fullmatch(r"\d+\.\d+(?:\.\d+)?", APP_VERSION):
+            report["errors"].append(f"Invalid APP_VERSION format: {APP_VERSION}")
+        if APP_VERSION != "3.4":
             report["errors"].append(f"Unexpected APP_VERSION: {APP_VERSION}")
 
         if not same_subnet_any("192.168.137.94", ["192.168.137.1"]):

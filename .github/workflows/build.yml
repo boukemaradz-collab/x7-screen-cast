@@ -11,6 +11,17 @@ jobs:
         with:
           python-version: '3.12'
       - run: pip install -r sender/requirements.txt
+      - name: Read app version
+        shell: pwsh
+        run: |
+          $content = Get-Content sender/x7core.py -Raw
+          if ($content -match 'APP_VERSION\s*=\s*"([^"]+)"') {
+            $ver = $matches[1]
+            "APP_VERSION=$ver" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+            Write-Host "Detected APP_VERSION=$ver"
+          } else {
+            throw "Could not find APP_VERSION in sender/x7core.py"
+          }
       - name: Run Python self-test (PyWinRT + iphlpapi + QR)
         shell: pwsh
         run: |
@@ -18,22 +29,46 @@ jobs:
           $code = $LASTEXITCODE
           if (Test-Path selftest_src.txt) { Get-Content selftest_src.txt }
           if ($code -ne 0) { exit $code }
-      - run: pyinstaller --onefile --noconsole --name NoursoftdzScrCast --paths sender --icon assets/icon.ico --add-data "assets;assets" --collect-all winrt sender/sender.py
+      - run: pyinstaller --onefile --noconsole --name "NoursoftdzScrCast V${{ env.APP_VERSION }}" --paths sender --icon assets/icon.ico --add-data "assets;assets" --collect-all winrt sender/sender.py
       - name: Verify frozen EXE self-test
         shell: pwsh
         run: |
-          $p = Start-Process -FilePath dist\NoursoftdzScrCast.exe -ArgumentList "--selftest","selftest_exe.txt" -Wait -PassThru
+          $exe = "dist\NoursoftdzScrCast V${{ env.APP_VERSION }}.exe"
+          $p = Start-Process -FilePath $exe -ArgumentList "--selftest","selftest_exe.txt" -Wait -PassThru
           if (Test-Path selftest_exe.txt) { Get-Content selftest_exe.txt }
           if ($p.ExitCode -ne 0) { exit $p.ExitCode }
-      - shell: pwsh
+      - name: Create compatibility copies
+        shell: pwsh
         run: |
-          Copy-Item dist\NoursoftdzScrCast.exe dist\X7ScreenCast.exe -Force
-          Copy-Item dist\NoursoftdzScrCast.exe dist\X7Sender.exe -Force
+          $exe = "dist\NoursoftdzScrCast V${{ env.APP_VERSION }}.exe"
+          Copy-Item $exe dist\NoursoftdzScrCast.exe -Force
+          Copy-Item $exe dist\X7ScreenCast.exe -Force
+          Copy-Item $exe dist\X7Sender.exe -Force
+      - name: Clean old versioned release assets
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          try {
+            $assets = gh release view latest -R "${{ github.repository }}" --json assets --jq '.assets[].name' 2>$null
+            if ($assets) {
+              foreach ($name in $assets) {
+                if ($name -match '^NoursoftdzScrCast[ ._-]V.+\.(exe|apk)$') {
+                  Write-Host "Deleting old versioned asset: $name"
+                  gh release delete-asset latest "$name" -R "${{ github.repository }}" --yes 2>$null | Out-Null
+                }
+              }
+            }
+          } catch {
+            Write-Host "Skipping old asset cleanup: $_"
+          }
       - uses: softprops/action-gh-release@v2
         with:
           tag_name: latest
-          name: Noursoftdz Scr Cast v3.3 (Latest)
+          name: Noursoftdz Scr Cast V${{ env.APP_VERSION }} (Latest)
           files: |
+            dist/NoursoftdzScrCast V${{ env.APP_VERSION }}.exe
+            NoursoftdzScrCast V${{ env.APP_VERSION }}.apk
             dist/NoursoftdzScrCast.exe
             NoursoftdzScrCast.apk
             dist/X7ScreenCast.exe

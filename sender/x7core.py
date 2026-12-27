@@ -16,7 +16,7 @@ import time
 
 APP_NAME = "Noursoftdz Scr Cast"
 APP_EMAIL = "noursoftdz@gmail.com"
-APP_VERSION = "3.3"
+APP_VERSION = "3.4"
 STREAM_PORT = 5000
 DISCOVERY_PORT = 5001
 MAX_FRAME_BYTES = 20_000_000

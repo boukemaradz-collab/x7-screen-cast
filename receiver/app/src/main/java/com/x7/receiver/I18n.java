@@ -6,7 +6,7 @@ import java.util.Map;
 public final class I18n {
     public static final String APP_NAME = "Noursoftdz Scr Cast";
     public static final String APP_EMAIL = "noursoftdz@gmail.com";
-    public static final String APP_VERSION = "3.3";
+    public static final String APP_VERSION = "3.4";
 
     private static final Map<String, Map<String, String>> STRINGS = new HashMap<>();
 
