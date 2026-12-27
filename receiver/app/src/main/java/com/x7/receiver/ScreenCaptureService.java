@@ -130,26 +130,10 @@ public class ScreenCaptureService extends Service {
             }
         }, captureHandler);
 
-        DisplayMetrics metrics = new DisplayMetrics();
-        WindowManager wm = (WindowManager) getSystemService(Context.WINDOW_SERVICE);
-        if (wm != null && wm.getDefaultDisplay() != null) {
-            wm.getDefaultDisplay().getRealMetrics(metrics);
-        } else {
-            metrics = getResources().getDisplayMetrics();
-        }
-        int density = metrics.densityDpi > 0 ? metrics.densityDpi : 160;
-        int rawW = Math.max(320, metrics.widthPixels);
-        int rawH = Math.max(240, metrics.heightPixels);
-        int maxH = targetResHeight;
-        int outW = rawW;
-        int outH = rawH;
-        if (maxH > 0 && rawH > maxH) {
-            float ratio = (float) maxH / (float) rawH;
-            outW = Math.max(320, (int) Math.round(rawW * ratio));
-            outH = Math.max(240, maxH);
-        }
-        final int capW = outW & ~1;
-        final int capH = outH & ~1;
+        int[] sz = computeCaptureSize();
+        final int density = sz[2];
+        final int capW = sz[0];
+        final int capH = sz[1];
 
         imageReader = ImageReader.newInstance(capW, capH, PixelFormat.RGBA_8888, 2);
         virtualDisplay = mediaProjection.createVirtualDisplay(
@@ -169,7 +153,54 @@ public class ScreenCaptureService extends Service {
         return START_NOT_STICKY;
     }
 
-    private void runStreamLoop(String ip, int capW, int capH) {
+    /** Returns {width, height, densityDpi} for the CURRENT display orientation. */
+    private int[] computeCaptureSize() {
+        DisplayMetrics metrics = new DisplayMetrics();
+        WindowManager wm = (WindowManager) getSystemService(Context.WINDOW_SERVICE);
+        if (wm != null && wm.getDefaultDisplay() != null) {
+            wm.getDefaultDisplay().getRealMetrics(metrics);
+        } else {
+            metrics = getResources().getDisplayMetrics();
+        }
+        int density = metrics.densityDpi > 0 ? metrics.densityDpi : 160;
+        int rawW = Math.max(320, metrics.widthPixels);
+        int rawH = Math.max(240, metrics.heightPixels);
+        int maxH = targetResHeight;
+        int outW = rawW;
+        int outH = rawH;
+        if (maxH > 0) {
+            // limit the SHORT side so portrait and landscape get the same quality
+            int shortSide = Math.min(rawW, rawH);
+            if (shortSide > maxH) {
+                float ratio = (float) maxH / (float) shortSide;
+                outW = Math.max(240, (int) Math.round(rawW * ratio));
+                outH = Math.max(240, (int) Math.round(rawH * ratio));
+            }
+        }
+        return new int[]{outW & ~1, outH & ~1, density};
+    }
+
+    /** Re-create ImageReader and resize the VirtualDisplay when the phone rotates. */
+    private void applyNewSize(int w, int h, int density) {
+        ImageReader old = imageReader;
+        ImageReader nr = ImageReader.newInstance(w, h, PixelFormat.RGBA_8888, 2);
+        VirtualDisplay vd = virtualDisplay;
+        if (vd != null) {
+            vd.resize(w, h, density);
+            vd.setSurface(nr.getSurface());
+        }
+        imageReader = nr;
+        if (old != null) {
+            try {
+                old.close();
+            } catch (Exception ignored) {}
+        }
+    }
+
+    private void runStreamLoop(String ip, int initW, int initH) {
+        int capW = initW;
+        int capH = initH;
+        long lastOrientCheck = 0L;
         emit("connecting", ip);
         Bitmap bufferBitmap = null;
         Bitmap cropBitmap = null;
@@ -190,6 +221,21 @@ public class ScreenCaptureService extends Service {
 
             while (streaming) {
                 long t0 = System.currentTimeMillis();
+                if (t0 - lastOrientCheck > 250L) {
+                    lastOrientCheck = t0;
+                    try {
+                        int[] ns = computeCaptureSize();
+                        if (ns[0] != capW || ns[1] != capH) {
+                            capW = ns[0];
+                            capH = ns[1];
+                            applyNewSize(capW, capH, ns[2]);
+                            srcRect = new Rect(0, 0, capW, capH);
+                            dstRect = new Rect(0, 0, capW, capH);
+                            lastFrame = null;
+                            continue;
+                        }
+                    } catch (Exception ignored) {}
+                }
                 Image image = null;
                 byte[] frameBytes = null;
 

@@ -28,6 +28,7 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.view.WindowManager;
 import android.widget.Button;
+import android.widget.Toast;
 import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.HorizontalScrollView;
@@ -167,6 +168,9 @@ public class MainActivity extends Activity {
 
     // Settings views
     private ScrollView pageSettings;
+    private EditText editHsSsid, editHsPass;
+    private TextView txtHsEditTitle, txtHsCustomNote, txtAboutText, txtAboutFb;
+    private Button btnHsApply;
     private TextView txtSetTitle, txtSetLangLbl, txtSetResLbl, txtSetFpsLbl, txtAboutTitle, txtAboutMeta;
     private Button btnLangAr, btnLangEn, btnLangFr, btnSetRes, btnSetFps;
 
@@ -1100,6 +1104,48 @@ public class MainActivity extends Activity {
 
         wrap.addView(ctrl);
 
+        // Custom credentials editor
+        LinearLayout edCard = new LinearLayout(this);
+        edCard.setOrientation(LinearLayout.VERTICAL);
+        edCard.setBackground(roundBg(C_CARD, C_BORDER, 1, 14));
+        edCard.setPadding(dp(16), dp(14), dp(16), dp(14));
+        LinearLayout.LayoutParams edLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        edLp.topMargin = dp(12);
+        txtHsEditTitle = new TextView(this);
+        txtHsEditTitle.setTextColor(C_TEXT);
+        txtHsEditTitle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
+        txtHsEditTitle.setTypeface(Typeface.DEFAULT_BOLD);
+        edCard.addView(txtHsEditTitle);
+        editHsSsid = new EditText(this);
+        editHsSsid.setSingleLine(true);
+        editHsSsid.setHint("SSID");
+        editHsSsid.setTextColor(C_TEXT);
+        editHsSsid.setHintTextColor(C_MUTED);
+        editHsSsid.setText(prefs.getString("hs_ssid", "DIRECT-NS-ScrCast"));
+        editHsSsid.setBackground(roundBg(C_INPUT, C_BORDER, 1, 8));
+        editHsSsid.setPadding(dp(12), dp(8), dp(12), dp(8));
+        LinearLayout.LayoutParams e1 = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        e1.topMargin = dp(8);
+        edCard.addView(editHsSsid, e1);
+        editHsPass = new EditText(this);
+        editHsPass.setSingleLine(true);
+        editHsPass.setHint("Password");
+        editHsPass.setTextColor(C_TEXT);
+        editHsPass.setHintTextColor(C_MUTED);
+        editHsPass.setText(prefs.getString("hs_pass", "12345678"));
+        editHsPass.setBackground(roundBg(C_INPUT, C_BORDER, 1, 8));
+        editHsPass.setPadding(dp(12), dp(8), dp(12), dp(8));
+        edCard.addView(editHsPass, e1);
+        btnHsApply = makeBtn(C_BTN_DARK, C_NAV_ACTIVE, C_BORDER, C_TEXT, 12, 10);
+        btnHsApply.setOnClickListener(v -> applyCustomHotspot());
+        edCard.addView(btnHsApply, e1);
+        txtHsCustomNote = new TextView(this);
+        txtHsCustomNote.setTextColor(C_MUTED);
+        txtHsCustomNote.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
+        txtHsCustomNote.setPadding(0, dp(8), 0, 0);
+        edCard.addView(txtHsCustomNote);
+        wrap.addView(edCard, edLp);
+
         // Credentials card (large & readable on X7 projector)
         LinearLayout cred = new LinearLayout(this);
         cred.setOrientation(LinearLayout.VERTICAL);
@@ -1199,6 +1245,29 @@ public class MainActivity extends Activity {
         startHotspotNow();
     }
 
+    private void applyCustomHotspot() {
+        String ssid = editHsSsid.getText().toString().trim();
+        String pass = editHsPass.getText().toString();
+        if (ssid.isEmpty() || ssid.getBytes().length > 32) {
+            Toast.makeText(this, I18n.get(lang, "hs_bad_ssid"), Toast.LENGTH_LONG).show();
+            return;
+        }
+        if (pass.length() < 8 || pass.length() > 63) {
+            Toast.makeText(this, I18n.get(lang, "hs_bad_pass"), Toast.LENGTH_LONG).show();
+            return;
+        }
+        prefs.edit().putString("hs_ssid", ssid).putString("hs_pass", pass).apply();
+        boolean ok = HotspotManager.tryApplyCustomConfig(this, ssid, pass);
+        if (!ok) {
+            try {
+                android.content.ClipboardManager cm = (android.content.ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
+                cm.setPrimaryClip(android.content.ClipData.newPlainText("pass", pass));
+            } catch (Exception ignored) {}
+        }
+        Toast.makeText(this, I18n.get(lang, ok ? "hs_applied" : "hs_manual") + "\n" + ssid + " / " + pass, Toast.LENGTH_LONG).show();
+        HotspotManager.openSystemHotspotSettings(this);
+    }
+
     private void startHotspotNow() {
         hsStarting = true;
         hsErrorKey = "";
@@ -1254,6 +1323,9 @@ public class MainActivity extends Activity {
 
         String ssid = active && !hotspotManager.getSsid().isEmpty() ? hotspotManager.getSsid() : "—";
         String pw = active && !hotspotManager.getPass().isEmpty() ? hotspotManager.getPass() : "—";
+        txtHsEditTitle.setText(I18n.get(lang, "hs_edit_title"));
+        btnHsApply.setText(I18n.get(lang, "hs_apply"));
+        txtHsCustomNote.setText(I18n.get(lang, "hs_custom_note"));
         txtHsSsidVal.setText(I18n.get(lang, "hotspot_ssid") + ": " + ssid);
         txtHsPassVal.setText(I18n.get(lang, "hotspot_pass") + ": " + pw);
         txtHsIpVal.setText("IP: " + localIpsText() + "  •  " + I18n.get(lang, "port") + ": " + STREAM_PORT);
@@ -1351,27 +1423,41 @@ public class MainActivity extends Activity {
         txtAboutTitle.setTypeface(Typeface.DEFAULT_BOLD);
         aboutCard.addView(txtAboutTitle);
 
+        ImageView abPhoto = new ImageView(this);
+        abPhoto.setImageResource(R.drawable.about_photo);
+        abPhoto.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        LinearLayout.LayoutParams aplp = new LinearLayout.LayoutParams(dp(110), dp(110));
+        aplp.topMargin = dp(10);
+        aplp.bottomMargin = dp(10);
+        aboutCard.addView(abPhoto, aplp);
+
+        txtAboutText = new TextView(this);
+        txtAboutText.setTextColor(C_TEXT);
+        txtAboutText.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+        txtAboutText.setGravity(Gravity.CENTER);
+        txtAboutText.setLineSpacing(dp(3), 1f);
+        aboutCard.addView(txtAboutText);
+
         ImageView abIcon = new ImageView(this);
         abIcon.setImageResource(R.mipmap.ic_launcher);
-        LinearLayout.LayoutParams ailp = new LinearLayout.LayoutParams(dp(80), dp(80));
-        ailp.topMargin = dp(10);
-        ailp.bottomMargin = dp(8);
+        LinearLayout.LayoutParams ailp = new LinearLayout.LayoutParams(dp(72), dp(72));
+        ailp.topMargin = dp(14);
+        ailp.bottomMargin = dp(6);
         aboutCard.addView(abIcon, ailp);
-
-        TextView abName = new TextView(this);
-        abName.setText(I18n.APP_NAME);
-        abName.setTextColor(C_TEXT);
-        abName.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
-        abName.setTypeface(Typeface.DEFAULT_BOLD);
-        aboutCard.addView(abName);
 
         TextView abEmail = new TextView(this);
         abEmail.setText(I18n.APP_EMAIL);
         abEmail.setTextColor(C_GOLD);
-        abEmail.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+        abEmail.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
         abEmail.setTypeface(Typeface.DEFAULT_BOLD);
-        abEmail.setPadding(0, dp(4), 0, dp(8));
         aboutCard.addView(abEmail);
+
+        txtAboutFb = new TextView(this);
+        txtAboutFb.setTextColor(C_BLUE_BORDER);
+        txtAboutFb.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+        txtAboutFb.setTypeface(Typeface.DEFAULT_BOLD);
+        txtAboutFb.setPadding(0, dp(3), 0, dp(6));
+        aboutCard.addView(txtAboutFb);
 
         txtAboutMeta = new TextView(this);
         txtAboutMeta.setTextColor(C_MUTED);
@@ -1479,6 +1565,8 @@ public class MainActivity extends Activity {
         txtSetResLbl.setText(I18n.get(lang, "resolution") + ":");
         txtSetFpsLbl.setText(I18n.get(lang, "stream_speed") + ":");
         txtAboutTitle.setText(I18n.get(lang, "about"));
+        txtAboutText.setText(I18n.get(lang, "about_text"));
+        txtAboutFb.setText(I18n.get(lang, "about_fb"));
         txtAboutMeta.setText(I18n.get(lang, "version") + ": " + I18n.APP_VERSION
                 + "\n" + I18n.get(lang, "device_label") + ": " + deviceModel()
                 + "\n" + I18n.get(lang, "ip_label") + ": " + localIpsText());

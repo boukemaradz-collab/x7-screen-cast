@@ -25,23 +25,34 @@ WHITE = (241, 245, 249, 255)
 
 # ---------------------------------------------------------------- app icon
 def make_app_icon():
-    src = Image.open(os.path.join(ROOT, "design", "icon_source.png")).convert("RGB")
-    # background = near-black pixels connected to the image corners
-    mask = src.convert("L").point(lambda v: 255 if v < 14 else 0).convert("L")
-    flood = mask.copy()
-    for corner in ((0, 0), (src.width - 1, 0), (0, src.height - 1), (src.width - 1, src.height - 1)):
-        ImageDraw.floodfill(flood, corner, 128)
-    bg = flood.point(lambda v: 255 if v == 128 else 0)
-    alpha = bg.point(lambda v: 0 if v == 255 else 255)
-    alpha = alpha.filter(ImageFilter.MinFilter(3)).filter(ImageFilter.GaussianBlur(1.6))
-    rgba = src.convert("RGBA")
-    rgba.putalpha(alpha)
-    box = alpha.point(lambda v: 255 if v > 60 else 0).getbbox()
+    rgba = Image.open(os.path.join(ROOT, "design", "NourIcon.png")).convert("RGBA")
+    box = rgba.getchannel("A").point(lambda v: 255 if v > 40 else 0).getbbox()
     rgba = rgba.crop(box)
     side = max(rgba.size)
     out = Image.new("RGBA", (side, side), (0, 0, 0, 0))
     out.paste(rgba, ((side - rgba.width) // 2, (side - rgba.height) // 2))
     return out.resize((512, 512), Image.LANCZOS)
+
+
+def make_about_photo():
+    im = Image.open(os.path.join(ROOT, "design", "noursoft.jpg")).convert("RGB")
+    w, h = im.size
+    side = w
+    im = im.crop((0, 12, side, 12 + side)).resize((256, 256), Image.LANCZOS)
+    m = Image.new("L", (1024, 1024), 0)
+    ImageDraw.Draw(m).ellipse([0, 0, 1023, 1023], fill=255)
+    m = m.resize((256, 256), Image.LANCZOS)
+    im = im.convert("RGBA")
+    im.putalpha(m)
+    return im
+
+
+def icon_info(color, size):
+    img, d, k = canvas(size)
+    d.ellipse([18 * k, 18 * k, 82 * k, 82 * k], outline=color, width=int(6.5 * k))
+    d.rounded_rectangle([46 * k, 44 * k, 54 * k, 70 * k], radius=3 * k, fill=color)
+    d.ellipse([45 * k, 29 * k, 55 * k, 39 * k], fill=color)
+    return fin(img, size)
 
 
 # ---------------------------------------------------------------- ui icons
@@ -203,13 +214,13 @@ def build_ui_icons():
         "nav_recv": icon_cast(GRAY, 48),
         "nav_devices": icon_devices(GRAY, 48),
         "nav_hotspot": icon_hotspot(GRAY, 48),
-        "nav_settings": icon_settings(GRAY, 48),
+        "nav_settings": icon_info(GRAY, 48),
         "nav_home_on": icon_home(WHITE, 48),
         "nav_send_on": icon_cast(WHITE, 48),
         "nav_recv_on": icon_cast(WHITE, 48),
         "nav_devices_on": icon_devices(WHITE, 48),
         "nav_hotspot_on": icon_hotspot(WHITE, 48),
-        "nav_settings_on": icon_settings(WHITE, 48),
+        "nav_settings_on": icon_info(WHITE, 48),
         "ic_power": icon_power(RED, 40),
         "ic_bolt": icon_bolt(GRAY, 40),
         "ic_stop": icon_stop(RED, 36),
@@ -269,6 +280,9 @@ def main():
                        "mipmap-xxhdpi": 144, "mipmap-xxxhdpi": 192}.items():
         os.makedirs(os.path.join(RES, folder), exist_ok=True)
         icon.resize((sz, sz), Image.LANCZOS).save(os.path.join(RES, folder, "ic_launcher.png"))
+    ph = make_about_photo()
+    ph.save(os.path.join(ASSETS, "ui", "about_photo.png"))
+    ph.save(os.path.join(RES, "drawable-nodpi", "about_photo.png"))
     banner = make_banner(icon)
     banner.save(os.path.join(ASSETS, "banner_640x360.png"))
     os.makedirs(os.path.join(RES, "drawable-xhdpi"), exist_ok=True)

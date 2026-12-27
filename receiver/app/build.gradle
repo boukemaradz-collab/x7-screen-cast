@@ -6,8 +6,8 @@ android {
         applicationId 'com.x7.receiver'
         minSdk 21
         targetSdk 33
-        versionCode 8
-        versionName '3.4'
+        versionCode 9
+        versionName '3.5'
     }
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_1_8

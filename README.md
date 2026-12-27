@@ -1,11 +1,12 @@
-# Noursoftdz Scr Cast V3.4
+# Noursoftdz Scr Cast V3.5
 
 **Contact:** `noursoftdz@gmail.com`
 
 برنامج لاسلكي ثنائي الاتجاه (مرسل + مستقبل) لربط الحاسوب بالبروجكتور **X7** وأجهزة أندرويد عبر شبكة الواي فاي — **أو عبر شبكة مباشرة (بدون راوتر ولا إنترنت)**.
 
 ## المميزات (Features / Fonctionnalités)
-- **تسمية تلقائية برقم الإصدار (جديد في V3.4):** تُبنى الملفات محلياً باسم `NoursoftdzScrCast V3.4.exe` و `NoursoftdzScrCast V3.4.apk` تلقائياً من رقم الإصدار `APP_VERSION` (مع تحديث عنوان نافذة ويندوز ليعرض `Noursoftdz Scr Cast V3.4` وتوفير نسخ ثابتة لروابط التحديث).
+- **تسمية تلقائية برقم الإصدار (جديد في V3.5):** تُبنى الملفات محلياً باسم `NoursoftdzScrCast V3.5.exe` و `NoursoftdzScrCast V3.5.apk` تلقائياً من رقم الإصدار `APP_VERSION` (مع تحديث عنوان نافذة ويندوز ليعرض `Noursoftdz Scr Cast V3.5` وتوفير نسخ ثابتة لروابط التحديث).
+- **جديد في V3.5:** أيقونة جديدة، صفحة «حول البرنامج»، تخصيص اسم/كلمة مرور الشبكة في أندرويد، وإصلاح الدوران الأفقي عند الإرسال من الهاتف.
 - **إنشاء شبكة مباشرة بدون راوتر (Direct Network / Hotspot):**
   - **Windows:** إنشاء نقطة اتصال محلية عبر **PyWinRT Wi-Fi Direct Legacy AP** مع قبول تلقائي لطلبات الاتصال (`WiFiDirectConnectionListener` + `WiFiDirectDevice.from_id_async`)، وعرض اسم الشبكة (SSID)، كلمة المرور، عنوان IP (`iphlpapi.dll`)، الأجهزة المتصلة، و**رمز QR** للاتصال السريع — بالإضافة إلى زر احتياطي لفتح إعدادات Mobile Hotspot في ويندوز. *(ملاحظة: الحاسوب هو المضيف للشبكة، لذلك لا تظهر في قائمة شبكات الواي فاي الخاصة به نفسه — اربط البروجكتور X7 أو الهاتف بها فقط.)*
   - **Android / X7 Projector:** إنشاء نقطة اتصال محلية عبر **`LocalOnlyHotspot`** (أندرويد 8+) مع عرض البيانات بخط واضح على الشاشة وزر احتياطي لفتح إعدادات نقطة الاتصال في النظام.
@@ -17,8 +18,8 @@
 - **دعم ريموت البروجكتور (D-Pad):** مؤشر تركيز ذهبي واضح للتنقل عبر ريموت X7.
 
 ## روابط التحميل المباشرة (Downloads / Téléchargements)
-- **Windows (`.exe` — باسم الإصدار):** https://github.com/boukemaradz-collab/x7-screen-cast/releases/download/latest/NoursoftdzScrCast.V3.4.exe
-- **Android / X7 Projector (`.apk` — باسم الإصدار):** https://github.com/boukemaradz-collab/x7-screen-cast/releases/download/latest/NoursoftdzScrCast.V3.4.apk
+- **Windows (`.exe` — باسم الإصدار):** https://github.com/boukemaradz-collab/x7-screen-cast/releases/download/latest/NoursoftdzScrCast.V3.5.exe
+- **Android / X7 Projector (`.apk` — باسم الإصدار):** https://github.com/boukemaradz-collab/x7-screen-cast/releases/download/latest/NoursoftdzScrCast.V3.5.apk
 - **صفحة الإصدارات (Releases):** https://github.com/boukemaradz-collab/x7-screen-cast/releases/tag/latest
 
-> ملاحظة: تحوّل GitHub المسافات في روابط التحميل إلى نقاط (`NoursoftdzScrCast.V3.4.exe` / `NoursoftdzScrCast.V3.4.apk`). الروابط الثابتة (`NoursoftdzScrCast.exe` / `NoursoftdzScrCast.apk` / `X7ScreenCast.exe` / `X7ScreenCast.apk` / `X7Sender.exe` / `X7Receiver.apk`) تتحدث تلقائياً إلى الإصدار V3.4 أيضاً.
+> ملاحظة: تحوّل GitHub المسافات في روابط التحميل إلى نقاط (`NoursoftdzScrCast.V3.5.exe` / `NoursoftdzScrCast.V3.5.apk`). الروابط الثابتة (`NoursoftdzScrCast.exe` / `NoursoftdzScrCast.apk` / `X7ScreenCast.exe` / `X7ScreenCast.apk` / `X7Sender.exe` / `X7Receiver.apk`) تتحدث تلقائياً إلى الإصدار V3.5 أيضاً.

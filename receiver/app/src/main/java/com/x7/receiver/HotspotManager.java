@@ -175,6 +175,23 @@ public class HotspotManager {
         }
     }
 
+    /** Best-effort: apply custom SSID/password to the system hotspot (works only on devices/ROMs that allow it). */
+    public static boolean tryApplyCustomConfig(Context ctx, String ssid, String pass) {
+        try {
+            WifiManager wm = (WifiManager) ctx.getApplicationContext().getSystemService(Context.WIFI_SERVICE);
+            if (wm == null) return false;
+            WifiConfiguration wc = new WifiConfiguration();
+            wc.SSID = ssid;
+            wc.preSharedKey = pass;
+            wc.allowedKeyManagement.set(WifiConfiguration.KeyMgmt.WPA_PSK);
+            java.lang.reflect.Method m = wm.getClass().getMethod("setWifiApConfiguration", WifiConfiguration.class);
+            Object r = m.invoke(wm, wc);
+            return r instanceof Boolean && (Boolean) r;
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
     public static void openSystemHotspotSettings(Activity act) {
         // 1. Direct Tethering / Hotspot settings activity
         try {

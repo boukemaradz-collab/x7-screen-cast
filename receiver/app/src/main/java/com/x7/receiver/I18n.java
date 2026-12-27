@@ -6,7 +6,7 @@ import java.util.Map;
 public final class I18n {
     public static final String APP_NAME = "Noursoftdz Scr Cast";
     public static final String APP_EMAIL = "noursoftdz@gmail.com";
-    public static final String APP_VERSION = "3.4";
+    public static final String APP_VERSION = "3.5";
 
     private static final Map<String, Map<String, String>> STRINGS = new HashMap<>();
 
@@ -21,7 +21,7 @@ public final class I18n {
         ar.put("nav_send", "إرسال الشاشة");
         ar.put("nav_recv", "استقبال الشاشة");
         ar.put("nav_devices", "الأجهزة المتصلة");
-        ar.put("nav_settings", "الإعدادات");
+        ar.put("nav_settings", "حول البرنامج");
         ar.put("send_title", "إرسال الشاشة");
         ar.put("recv_title", "استقبال الشاشة");
         ar.put("start_stream", "بدء البث");
@@ -67,6 +67,15 @@ public final class I18n {
         ar.put("settings_title", "الإعدادات");
         ar.put("language", "اللغة");
         ar.put("about", "حول البرنامج");
+        ar.put("about_text", "هذا البرنامج من تنفيذ مفتش التربية الوطنية نورالدين بوكمارة باستعمال Google antigravity مهمته ربط الحاسوب أو الهاتف بالمسلاط (DataShow) لا سلكيا بحيث يمكنك من انشاء شبكة محلية لتسهيل الربط. هذا البرنامج مجاني لكل من يستعمله في التعليم وغيره المهم نفع الآخرين. أرجو منكم دعوة بالرحمة للوالدة رحمها الله والدعوة بالصحة والعافية للوالد الكريم.");
+        ar.put("about_fb", "الفيسبوك: نورالدين بوكمارة");
+        ar.put("hs_edit_title", "تخصيص الاسم وكلمة المرور");
+        ar.put("hs_apply", "تطبيق وفتح إعدادات النظام");
+        ar.put("hs_bad_ssid", "اسم الشبكة يجب أن يكون بين 1 و 32 حرفاً");
+        ar.put("hs_bad_pass", "كلمة المرور يجب أن تكون 8 أحرف على الأقل");
+        ar.put("hs_applied", "تم تطبيق الاسم وكلمة المرور على نقطة الاتصال. فعّلها من إعدادات النظام.");
+        ar.put("hs_manual", "تم حفظ الاسم وكلمة المرور (نُسخت كلمة المرور). عيّنهما في إعدادات نقطة الاتصال ثم فعّلها.");
+        ar.put("hs_custom_note", "ملاحظة: «إنشاء الشبكة الآن» يولّد أندرويد فيه الاسم وكلمة المرور تلقائياً. لاستعمال اسمك وكلمتك اكتبهما أعلاه ثم اضغط «تطبيق وفتح إعدادات النظام».");
         ar.put("version", "الإصدار");
         ar.put("device_label", "الجهاز");
         ar.put("ip_label", "IP المحلي");
@@ -105,7 +114,7 @@ public final class I18n {
         en.put("nav_send", "Send Screen");
         en.put("nav_recv", "Receive Screen");
         en.put("nav_devices", "Connected Devices");
-        en.put("nav_settings", "Settings");
+        en.put("nav_settings", "About");
         en.put("send_title", "Send Screen");
         en.put("recv_title", "Receive Screen");
         en.put("start_stream", "Start Streaming");
@@ -151,6 +160,15 @@ public final class I18n {
         en.put("settings_title", "Settings");
         en.put("language", "Language");
         en.put("about", "About");
+        en.put("about_text", "This program was made by National Education Inspector Noureddine Boukemara using Google antigravity. Its purpose is to connect a computer or phone to the projector (DataShow) wirelessly, and it lets you create a local network to make connecting easier. This program is free for everyone who uses it in education and beyond; what matters is benefiting others. Please pray for mercy for my late mother, may God have mercy on her, and for health and well-being for my dear father.");
+        en.put("about_fb", "Facebook: نورالدين بوكمارة");
+        en.put("hs_edit_title", "Custom name & password");
+        en.put("hs_apply", "Apply & open system settings");
+        en.put("hs_bad_ssid", "Network name must be 1–32 characters");
+        en.put("hs_bad_pass", "Password must be at least 8 characters");
+        en.put("hs_applied", "Name and password applied to the hotspot. Enable it from system settings.");
+        en.put("hs_manual", "Name and password saved (password copied). Set them in the hotspot settings, then enable it.");
+        en.put("hs_custom_note", "Note: \"Start Direct Network\" lets Android generate the name/password. To use your own, type them above and tap \"Apply & open system settings\".");
         en.put("version", "Version");
         en.put("device_label", "Device");
         en.put("ip_label", "Local IP");
@@ -189,7 +207,7 @@ public final class I18n {
         fr.put("nav_send", "Envoyer l'écran");
         fr.put("nav_recv", "Recevoir l'écran");
         fr.put("nav_devices", "Appareils connectés");
-        fr.put("nav_settings", "Paramètres");
+        fr.put("nav_settings", "À propos");
         fr.put("send_title", "Envoyer l'écran");
         fr.put("recv_title", "Recevoir l'écran");
         fr.put("start_stream", "Démarrer");
@@ -235,6 +253,15 @@ public final class I18n {
         fr.put("settings_title", "Paramètres");
         fr.put("language", "Langue");
         fr.put("about", "À propos");
+        fr.put("about_text", "Ce programme a été réalisé par l'inspecteur de l'Éducation nationale Noureddine Boukemara avec Google antigravity. Il sert à connecter sans fil un ordinateur ou un téléphone au projecteur (DataShow) et vous permet de créer un réseau local pour faciliter la connexion. Ce programme est gratuit pour toute personne l'utilisant dans l'enseignement ou ailleurs ; l'essentiel est d'être utile aux autres. Merci de prier pour la miséricorde de ma mère défunte, que Dieu lui fasse miséricorde, et pour la santé et le bien-être de mon cher père.");
+        fr.put("about_fb", "Facebook : نورالدين بوكمارة");
+        fr.put("hs_edit_title", "Nom et mot de passe personnalisés");
+        fr.put("hs_apply", "Appliquer et ouvrir les réglages");
+        fr.put("hs_bad_ssid", "Le nom du réseau doit faire 1 à 32 caractères");
+        fr.put("hs_bad_pass", "Le mot de passe doit faire au moins 8 caractères");
+        fr.put("hs_applied", "Nom et mot de passe appliqués au point d'accès. Activez-le dans les réglages.");
+        fr.put("hs_manual", "Nom et mot de passe enregistrés (mot de passe copié). Saisissez-les dans les réglages du point d'accès puis activez-le.");
+        fr.put("hs_custom_note", "Remarque : « Démarrer le réseau direct » laisse Android générer le nom/mot de passe. Pour les vôtres, saisissez-les ci-dessus puis touchez « Appliquer et ouvrir les réglages ».");
         fr.put("version", "Version");
         fr.put("device_label", "Appareil");
         fr.put("ip_label", "IP locale");

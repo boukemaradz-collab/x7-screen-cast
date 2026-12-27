@@ -1,4 +1,4 @@
-"""Noursoftdz Scr Cast v3.4 - Desktop Sender & Receiver (Windows / Linux).
+"""Noursoftdz Scr Cast v3.5 - Desktop Sender & Receiver (Windows / Linux).
 
 Contact: noursoftdz@gmail.com
 Protocol:
@@ -381,7 +381,14 @@ class NoursoftApp:
                 base = self.Image.open(ico_png).convert("RGBA")
                 self._icons["app_win"] = self.ImageTk.PhotoImage(base.resize((64, 64), self.Image.LANCZOS))
                 self._icons["app_hdr"] = self.ImageTk.PhotoImage(base.resize((44, 44), self.Image.LANCZOS))
-                self._icons["app_about"] = self.ImageTk.PhotoImage(base.resize((104, 104), self.Image.LANCZOS))
+                self._icons["app_about"] = self.ImageTk.PhotoImage(base.resize((56, 56), self.Image.LANCZOS))
+            except Exception:
+                pass
+        ph_path = resource_path(os.path.join("assets", "ui", "about_photo.png"))
+        if os.path.exists(ph_path):
+            try:
+                ph = self.Image.open(ph_path).convert("RGBA")
+                self._icons["about_photo"] = self.ImageTk.PhotoImage(ph.resize((96, 96), self.Image.LANCZOS))
             except Exception:
                 pass
         # Flat UI icons
@@ -1225,6 +1232,7 @@ class NoursoftApp:
 
         wrap = tk.Frame(page, bg=C["bg"])
         wrap.pack(fill="both", expand=True, padx=32, pady=24)
+        wrap.rowconfigure(0, weight=1)
         wrap.columnconfigure(0, weight=1, uniform="st")
         wrap.columnconfigure(1, weight=1, uniform="st")
 
@@ -1265,18 +1273,27 @@ class NoursoftApp:
         self.cmb_set_fps.bind("<<ComboboxSelected>>", lambda _e: self._on_quick_fps_change())
 
         # About Card
-        ab_card = self._card(wrap, bg_outer=C["bg"], fill=C["card"], border=C["blue_border"], radius=16, border_w=1, pad=22)
+        wrap.columnconfigure(0, weight=1, uniform="")
+        wrap.columnconfigure(1, weight=2, uniform="")
+        ab_card = self._card(wrap, bg_outer=C["bg"], fill=C["card"], border=C["blue_border"], radius=16, border_w=1, pad=16)
         ab_card.grid(row=0, column=1, padx=(12, 0), sticky="nsew")
         ai = ab_card.inner
 
-        self.lbl_about_title = tk.Label(ai, font=(FONT_FAMILY, 17, "bold"), fg=C["text"], bg=C["card"])
-        self.lbl_about_title.pack(pady=(0, 12))
+        self.lbl_about_title = tk.Label(ai, font=(FONT_FAMILY, 15, "bold"), fg=C["text"], bg=C["card"])
+        self.lbl_about_title.pack(pady=(0, 6))
+        if "about_photo" in self._icons:
+            tk.Label(ai, image=self._icons["about_photo"], bg=C["card"]).pack(pady=(0, 6))
+        self.lbl_about_text = tk.Label(ai, font=(FONT_FAMILY, 10), fg=C["text"], bg=C["card"],
+                                       justify="center", wraplength=470)
+        self.lbl_about_text.pack(pady=(0, 8), fill="x")
+        ai.bind("<Configure>", lambda e: self.lbl_about_text.config(wraplength=max(220, e.width - 30)))
         if "app_about" in self._icons:
-            tk.Label(ai, image=self._icons["app_about"], bg=C["card"]).pack(pady=(4, 12))
-        tk.Label(ai, text=APP_NAME, font=(FONT_FAMILY, 16, "bold"), fg=C["text"], bg=C["card"]).pack()
-        tk.Label(ai, text=APP_EMAIL, font=(FONT_FAMILY, 11, "bold"), fg=C["gold"], bg=C["card"]).pack(pady=(4, 12))
-        self.lbl_about_meta = tk.Label(ai, font=(FONT_FAMILY, 10), fg=C["muted"], bg=C["card"], justify="center")
-        self.lbl_about_meta.pack(pady=(4, 6))
+            tk.Label(ai, image=self._icons["app_about"], bg=C["card"]).pack(pady=(0, 4))
+        tk.Label(ai, text=APP_EMAIL, font=(FONT_FAMILY, 11, "bold"), fg=C["gold"], bg=C["card"]).pack()
+        self.lbl_about_fb = tk.Label(ai, font=(FONT_FAMILY, 10, "bold"), fg="#60A5FA", bg=C["card"])
+        self.lbl_about_fb.pack(pady=(2, 4))
+        self.lbl_about_meta = tk.Label(ai, font=(FONT_FAMILY, 9), fg=C["muted"], bg=C["card"], justify="center")
+        self.lbl_about_meta.pack(pady=(0, 2))
 
     # ------------------------------------------------------------ Language & State
     def _res_options(self):
@@ -1484,10 +1501,10 @@ class NoursoftApp:
         self.lbl_set_res.config(text=self.t("resolution"))
         self.lbl_set_fps.config(text=self.t("stream_speed"))
         self.lbl_about_title.config(text=self.t("about"))
+        self.lbl_about_text.config(text=self.t("about_text"))
+        self.lbl_about_fb.config(text=self.t("about_fb"))
         self.lbl_about_meta.config(
-            text=f"{self.t('version')}: {APP_VERSION}\n"
-            f"{self.t('device_name')}: {host}\n"
-            f"{self.t('local_ip')}: {', '.join(ips)}"
+            text=f"{self.t('version')}: {APP_VERSION}   •   {self.t('device_name')}: {host}"
         )
 
         # Footer
@@ -1935,7 +1952,7 @@ def run_selftest(out_path):
 
         if not re.fullmatch(r"\d+\.\d+(?:\.\d+)?", APP_VERSION):
             report["errors"].append(f"Invalid APP_VERSION format: {APP_VERSION}")
-        if APP_VERSION != "3.4":
+        if APP_VERSION != "3.5":
             report["errors"].append(f"Unexpected APP_VERSION: {APP_VERSION}")
 
         if not same_subnet_any("192.168.137.94", ["192.168.137.1"]):
