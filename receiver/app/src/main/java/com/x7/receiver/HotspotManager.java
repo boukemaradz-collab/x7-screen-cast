@@ -19,6 +19,7 @@ public class HotspotManager {
 
     private WifiManager.LocalOnlyHotspotReservation reservation;
     private boolean active = false;
+    private boolean customApplied = false;
     private String ssid = "";
     private String pass = "";
     private Listener listener;
@@ -41,6 +42,10 @@ public class HotspotManager {
         return active;
     }
 
+    public boolean isCustomApplied() {
+        return customApplied;
+    }
+
     public String getSsid() {
         return ssid;
     }
@@ -58,7 +63,25 @@ public class HotspotManager {
         return t;
     }
 
+    private static Object buildSoftApConfig(String desiredSsid, String desiredPass) {
+        if (Build.VERSION.SDK_INT < 30) return null;
+        try {
+            Class<?> builderCls = Class.forName("android.net.wifi.SoftApConfiguration$Builder");
+            Object builder = builderCls.getDeclaredConstructor().newInstance();
+            builderCls.getMethod("setSsid", String.class).invoke(builder, desiredSsid);
+            builderCls.getMethod("setPassphrase", String.class, int.class)
+                    .invoke(builder, desiredPass, SoftApConfiguration.SECURITY_TYPE_WPA2_PSK);
+            return builderCls.getMethod("build").invoke(builder);
+        } catch (Throwable ignored) {
+            return null;
+        }
+    }
+
     public void start(Context ctx, Handler uiHandler, Listener l) {
+        start(ctx, uiHandler, null, null, l);
+    }
+
+    public void start(Context ctx, Handler uiHandler, String desiredSsid, String desiredPass, Listener l) {
         this.listener = l;
         if (!isSupported()) {
             notifyState(false, "", "", "hotspot_err_api", "");
@@ -72,48 +95,76 @@ public class HotspotManager {
             return;
         }
 
+        final String wantSsid = desiredSsid != null ? desiredSsid.trim() : "";
+        final String wantPass = desiredPass != null ? desiredPass : "";
+
+        WifiManager.LocalOnlyHotspotCallback cb = new WifiManager.LocalOnlyHotspotCallback() {
+            @Override
+            public void onStarted(WifiManager.LocalOnlyHotspotReservation res) {
+                super.onStarted(res);
+                reservation = res;
+                active = true;
+                extractCredentials(res);
+                customApplied = (!wantSsid.isEmpty() && wantSsid.equals(ssid));
+                notifyState(true, ssid, pass, "", "");
+            }
+
+            @Override
+            public void onStopped() {
+                super.onStopped();
+                reservation = null;
+                active = false;
+                customApplied = false;
+                notifyState(false, "", "", "", "");
+            }
+
+            @Override
+            public void onFailed(int reason) {
+                super.onFailed(reason);
+                reservation = null;
+                active = false;
+                customApplied = false;
+                String key;
+                switch (reason) {
+                    case WifiManager.LocalOnlyHotspotCallback.ERROR_INCOMPATIBLE_MODE:
+                        key = "hotspot_err_incompatible";
+                        break;
+                    case WifiManager.LocalOnlyHotspotCallback.ERROR_TETHERING_DISALLOWED:
+                        key = "hotspot_err_disallowed";
+                        break;
+                    case WifiManager.LocalOnlyHotspotCallback.ERROR_NO_CHANNEL:
+                        key = "hotspot_err_no_channel";
+                        break;
+                    default:
+                        key = "hotspot_err_generic";
+                        break;
+                }
+                notifyState(false, "", "", key, "code " + reason);
+            }
+        };
+
+        // Best-effort custom credentials on Android 11+ via reflected SoftApConfiguration
+        if (Build.VERSION.SDK_INT >= 30 && !wantSsid.isEmpty() && wantPass.length() >= 8) {
+            try {
+                Object cfg = buildSoftApConfig(wantSsid, wantPass);
+                if (cfg != null) {
+                    java.lang.reflect.Method m = wm.getClass().getMethod(
+                            "startLocalOnlyHotspot",
+                            SoftApConfiguration.class,
+                            java.util.concurrent.Executor.class,
+                            WifiManager.LocalOnlyHotspotCallback.class
+                    );
+                    java.util.concurrent.Executor exec = uiHandler::post;
+                    m.invoke(wm, cfg, exec, cb);
+                    return;
+                }
+            } catch (Throwable ignored) {
+                // Fall through to standard startLocalOnlyHotspot
+            }
+        }
+
         try {
-            wm.startLocalOnlyHotspot(new WifiManager.LocalOnlyHotspotCallback() {
-                @Override
-                public void onStarted(WifiManager.LocalOnlyHotspotReservation res) {
-                    super.onStarted(res);
-                    reservation = res;
-                    active = true;
-                    extractCredentials(res);
-                    notifyState(true, ssid, pass, "", "");
-                }
-
-                @Override
-                public void onStopped() {
-                    super.onStopped();
-                    reservation = null;
-                    active = false;
-                    notifyState(false, "", "", "", "");
-                }
-
-                @Override
-                public void onFailed(int reason) {
-                    super.onFailed(reason);
-                    reservation = null;
-                    active = false;
-                    String key;
-                    switch (reason) {
-                        case WifiManager.LocalOnlyHotspotCallback.ERROR_INCOMPATIBLE_MODE:
-                            key = "hotspot_err_incompatible";
-                            break;
-                        case WifiManager.LocalOnlyHotspotCallback.ERROR_TETHERING_DISALLOWED:
-                            key = "hotspot_err_disallowed";
-                            break;
-                        case WifiManager.LocalOnlyHotspotCallback.ERROR_NO_CHANNEL:
-                            key = "hotspot_err_no_channel";
-                            break;
-                        default:
-                            key = "hotspot_err_generic";
-                            break;
-                    }
-                    notifyState(false, "", "", key, "code " + reason);
-                }
-            }, uiHandler);
+            wm.startLocalOnlyHotspot(cb, uiHandler);
         } catch (SecurityException se) {
             notifyState(false, "", "", "hotspot_err_perm", "");
         } catch (Exception ex) {
@@ -156,6 +207,7 @@ public class HotspotManager {
         reservation = null;
         boolean wasActive = active;
         active = false;
+        customApplied = false;
         ssid = "";
         pass = "";
         if (res != null) {
@@ -177,9 +229,19 @@ public class HotspotManager {
 
     /** Best-effort: apply custom SSID/password to the system hotspot (works only on devices/ROMs that allow it). */
     public static boolean tryApplyCustomConfig(Context ctx, String ssid, String pass) {
+        WifiManager wm = (WifiManager) ctx.getApplicationContext().getSystemService(Context.WIFI_SERVICE);
+        if (wm == null) return false;
+        if (Build.VERSION.SDK_INT >= 30) {
+            try {
+                Object cfg = buildSoftApConfig(ssid, pass);
+                if (cfg != null) {
+                    java.lang.reflect.Method m = wm.getClass().getMethod("setSoftApConfiguration", SoftApConfiguration.class);
+                    Object r = m.invoke(wm, cfg);
+                    if (r instanceof Boolean && (Boolean) r) return true;
+                }
+            } catch (Throwable ignored) {}
+        }
         try {
-            WifiManager wm = (WifiManager) ctx.getApplicationContext().getSystemService(Context.WIFI_SERVICE);
-            if (wm == null) return false;
             WifiConfiguration wc = new WifiConfiguration();
             wc.SSID = ssid;
             wc.preSharedKey = pass;

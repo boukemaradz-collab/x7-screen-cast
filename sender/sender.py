@@ -1233,8 +1233,8 @@ class NoursoftApp:
         wrap = tk.Frame(page, bg=C["bg"])
         wrap.pack(fill="both", expand=True, padx=32, pady=24)
         wrap.rowconfigure(0, weight=1)
-        wrap.columnconfigure(0, weight=1, uniform="st")
-        wrap.columnconfigure(1, weight=1, uniform="st")
+        wrap.columnconfigure(0, weight=1)
+        wrap.columnconfigure(1, weight=2)
 
         # Settings Card
         st_card = self._card(wrap, bg_outer=C["bg"], fill=C["card"], border=C["card_border"], radius=16, border_w=1, pad=22)
@@ -1273,8 +1273,6 @@ class NoursoftApp:
         self.cmb_set_fps.bind("<<ComboboxSelected>>", lambda _e: self._on_quick_fps_change())
 
         # About Card
-        wrap.columnconfigure(0, weight=1, uniform="")
-        wrap.columnconfigure(1, weight=2, uniform="")
         ab_card = self._card(wrap, bg_outer=C["bg"], fill=C["card"], border=C["blue_border"], radius=16, border_w=1, pad=16)
         ab_card.grid(row=0, column=1, padx=(12, 0), sticky="nsew")
         ai = ab_card.inner

@@ -161,16 +161,15 @@ public class MainActivity extends Activity {
 
     // Hotspot views
     private ScrollView pageHotspot;
-    private TextView txtHsTitle, txtHsSub, txtHsNote, txtHsStatus, txtHsCredTitle, txtHsSsidVal, txtHsPassVal, txtHsIpVal, txtHsSteps;
+    private TextView txtHsTitle, txtHsSub, txtHsNote, txtHsSsidLbl, txtHsPassLbl, txtHsStatus, txtHsCredTitle, txtHsSsidVal, txtHsPassVal, txtHsIpVal, txtHsSteps;
+    private EditText editHsSsid, editHsPass;
     private LinearLayout btnHsToggle;
     private TextView txtHsToggle;
     private Button btnHsSys, btnHsGoRecv, btnHsGoSend;
 
-    // Settings views
+    // Settings / About views
     private ScrollView pageSettings;
-    private EditText editHsSsid, editHsPass;
-    private TextView txtHsEditTitle, txtHsCustomNote, txtAboutText, txtAboutFb;
-    private Button btnHsApply;
+    private TextView txtAboutText, txtAboutFb;
     private TextView txtSetTitle, txtSetLangLbl, txtSetResLbl, txtSetFpsLbl, txtAboutTitle, txtAboutMeta;
     private Button btnLangAr, btnLangEn, btnLangFr, btnSetRes, btnSetFps;
 
@@ -1080,8 +1079,55 @@ public class MainActivity extends Activity {
         txtHsNote = new TextView(this);
         txtHsNote.setTextColor(C_GOLD);
         txtHsNote.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
-        txtHsNote.setPadding(0, 0, 0, dp(12));
-        ctrl.addView(txtHsNote);
+        txtHsNote.setBackground(roundBg(C_INPUT, C_BORDER, 1, 8));
+        txtHsNote.setPadding(dp(10), dp(8), dp(10), dp(8));
+        LinearLayout.LayoutParams noteLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        noteLp.bottomMargin = dp(10);
+        ctrl.addView(txtHsNote, noteLp);
+
+        txtHsSsidLbl = new TextView(this);
+        txtHsSsidLbl.setTextColor(C_TEXT);
+        txtHsSsidLbl.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+        txtHsSsidLbl.setTypeface(Typeface.DEFAULT_BOLD);
+        LinearLayout.LayoutParams ssidLblLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        ssidLblLp.bottomMargin = dp(4);
+        ctrl.addView(txtHsSsidLbl, ssidLblLp);
+
+        editHsSsid = new EditText(this);
+        editHsSsid.setSingleLine(true);
+        editHsSsid.setHint("DIRECT-NS-ScrCast");
+        editHsSsid.setTextColor(C_BLUE_BORDER);
+        editHsSsid.setHintTextColor(C_MUTED);
+        editHsSsid.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
+        editHsSsid.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
+        editHsSsid.setText(prefs.getString("hs_ssid", "DIRECT-NS-ScrCast"));
+        editHsSsid.setBackground(roundBg(C_INPUT, C_BORDER, 1, 8));
+        editHsSsid.setPadding(dp(12), dp(9), dp(12), dp(9));
+        LinearLayout.LayoutParams ssidEdLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        ssidEdLp.bottomMargin = dp(8);
+        ctrl.addView(editHsSsid, ssidEdLp);
+
+        txtHsPassLbl = new TextView(this);
+        txtHsPassLbl.setTextColor(C_TEXT);
+        txtHsPassLbl.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+        txtHsPassLbl.setTypeface(Typeface.DEFAULT_BOLD);
+        LinearLayout.LayoutParams passLblLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        passLblLp.bottomMargin = dp(4);
+        ctrl.addView(txtHsPassLbl, passLblLp);
+
+        editHsPass = new EditText(this);
+        editHsPass.setSingleLine(true);
+        editHsPass.setHint("12345678");
+        editHsPass.setTextColor(C_GOLD);
+        editHsPass.setHintTextColor(C_MUTED);
+        editHsPass.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
+        editHsPass.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
+        editHsPass.setText(prefs.getString("hs_pass", "12345678"));
+        editHsPass.setBackground(roundBg(C_INPUT, C_BORDER, 1, 8));
+        editHsPass.setPadding(dp(12), dp(9), dp(12), dp(9));
+        LinearLayout.LayoutParams passEdLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        passEdLp.bottomMargin = dp(12);
+        ctrl.addView(editHsPass, passEdLp);
 
         btnHsToggle = makeIconBtn(R.drawable.ic_signal, C_TEAL, C_TEAL_BORDER, C_TEAL_BORDER, Color.WHITE, 14, 10, 18, 11);
         txtHsToggle = (TextView) btnHsToggle.getTag();
@@ -1089,7 +1135,7 @@ public class MainActivity extends Activity {
         ctrl.addView(btnHsToggle, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
         btnHsSys = makeBtn(C_BTN_DARK, C_NAV_ACTIVE, C_BORDER, C_TEXT, 12, 10);
-        btnHsSys.setOnClickListener(v -> HotspotManager.openSystemHotspotSettings(this));
+        btnHsSys.setOnClickListener(v -> applyCustomHotspot());
         LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         slp.topMargin = dp(8);
         ctrl.addView(btnHsSys, slp);
@@ -1103,48 +1149,6 @@ public class MainActivity extends Activity {
         ctrl.addView(txtHsStatus);
 
         wrap.addView(ctrl);
-
-        // Custom credentials editor
-        LinearLayout edCard = new LinearLayout(this);
-        edCard.setOrientation(LinearLayout.VERTICAL);
-        edCard.setBackground(roundBg(C_CARD, C_BORDER, 1, 14));
-        edCard.setPadding(dp(16), dp(14), dp(16), dp(14));
-        LinearLayout.LayoutParams edLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        edLp.topMargin = dp(12);
-        txtHsEditTitle = new TextView(this);
-        txtHsEditTitle.setTextColor(C_TEXT);
-        txtHsEditTitle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
-        txtHsEditTitle.setTypeface(Typeface.DEFAULT_BOLD);
-        edCard.addView(txtHsEditTitle);
-        editHsSsid = new EditText(this);
-        editHsSsid.setSingleLine(true);
-        editHsSsid.setHint("SSID");
-        editHsSsid.setTextColor(C_TEXT);
-        editHsSsid.setHintTextColor(C_MUTED);
-        editHsSsid.setText(prefs.getString("hs_ssid", "DIRECT-NS-ScrCast"));
-        editHsSsid.setBackground(roundBg(C_INPUT, C_BORDER, 1, 8));
-        editHsSsid.setPadding(dp(12), dp(8), dp(12), dp(8));
-        LinearLayout.LayoutParams e1 = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        e1.topMargin = dp(8);
-        edCard.addView(editHsSsid, e1);
-        editHsPass = new EditText(this);
-        editHsPass.setSingleLine(true);
-        editHsPass.setHint("Password");
-        editHsPass.setTextColor(C_TEXT);
-        editHsPass.setHintTextColor(C_MUTED);
-        editHsPass.setText(prefs.getString("hs_pass", "12345678"));
-        editHsPass.setBackground(roundBg(C_INPUT, C_BORDER, 1, 8));
-        editHsPass.setPadding(dp(12), dp(8), dp(12), dp(8));
-        edCard.addView(editHsPass, e1);
-        btnHsApply = makeBtn(C_BTN_DARK, C_NAV_ACTIVE, C_BORDER, C_TEXT, 12, 10);
-        btnHsApply.setOnClickListener(v -> applyCustomHotspot());
-        edCard.addView(btnHsApply, e1);
-        txtHsCustomNote = new TextView(this);
-        txtHsCustomNote.setTextColor(C_MUTED);
-        txtHsCustomNote.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
-        txtHsCustomNote.setPadding(0, dp(8), 0, 0);
-        edCard.addView(txtHsCustomNote);
-        wrap.addView(edCard, edLp);
 
         // Credentials card (large & readable on X7 projector)
         LinearLayout cred = new LinearLayout(this);
@@ -1210,6 +1214,18 @@ public class MainActivity extends Activity {
         pageHotspot.addView(wrap);
     }
 
+    private boolean validateHotspotInputs(String ssid, String pass) {
+        if (ssid.isEmpty() || ssid.getBytes(java.nio.charset.StandardCharsets.UTF_8).length > 32) {
+            Toast.makeText(this, I18n.get(lang, "hs_bad_ssid"), Toast.LENGTH_LONG).show();
+            return false;
+        }
+        if (pass.length() < 8 || pass.length() > 63) {
+            Toast.makeText(this, I18n.get(lang, "hs_bad_pass"), Toast.LENGTH_LONG).show();
+            return false;
+        }
+        return true;
+    }
+
     private void toggleHotspot() {
         if (hotspotManager.isActive() || hsStarting) {
             hsStarting = false;
@@ -1227,6 +1243,12 @@ public class MainActivity extends Activity {
             refreshHotspotUi();
             return;
         }
+        String ssid = editHsSsid.getText().toString().trim();
+        String pass = editHsPass.getText().toString();
+        if (!validateHotspotInputs(ssid, pass)) {
+            return;
+        }
+        prefs.edit().putString("hs_ssid", ssid).putString("hs_pass", pass).apply();
         if (Build.VERSION.SDK_INT >= 23) {
             String[] perms = HotspotManager.requiredPermissions();
             List<String> missing = new ArrayList<>();
@@ -1248,12 +1270,7 @@ public class MainActivity extends Activity {
     private void applyCustomHotspot() {
         String ssid = editHsSsid.getText().toString().trim();
         String pass = editHsPass.getText().toString();
-        if (ssid.isEmpty() || ssid.getBytes().length > 32) {
-            Toast.makeText(this, I18n.get(lang, "hs_bad_ssid"), Toast.LENGTH_LONG).show();
-            return;
-        }
-        if (pass.length() < 8 || pass.length() > 63) {
-            Toast.makeText(this, I18n.get(lang, "hs_bad_pass"), Toast.LENGTH_LONG).show();
+        if (!validateHotspotInputs(ssid, pass)) {
             return;
         }
         prefs.edit().putString("hs_ssid", ssid).putString("hs_pass", pass).apply();
@@ -1261,7 +1278,9 @@ public class MainActivity extends Activity {
         if (!ok) {
             try {
                 android.content.ClipboardManager cm = (android.content.ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
-                cm.setPrimaryClip(android.content.ClipData.newPlainText("pass", pass));
+                if (cm != null) {
+                    cm.setPrimaryClip(android.content.ClipData.newPlainText("pass", pass));
+                }
             } catch (Exception ignored) {}
         }
         Toast.makeText(this, I18n.get(lang, ok ? "hs_applied" : "hs_manual") + "\n" + ssid + " / " + pass, Toast.LENGTH_LONG).show();
@@ -1269,11 +1288,19 @@ public class MainActivity extends Activity {
     }
 
     private void startHotspotNow() {
+        String ssid = editHsSsid.getText().toString().trim();
+        String pass = editHsPass.getText().toString();
+        if (!validateHotspotInputs(ssid, pass)) {
+            hsStarting = false;
+            refreshHotspotUi();
+            return;
+        }
+        prefs.edit().putString("hs_ssid", ssid).putString("hs_pass", pass).apply();
         hsStarting = true;
         hsErrorKey = "";
         hsErrorDetail = "";
         refreshHotspotUi();
-        hotspotManager.start(this, uiHandler, (active, ssid, pass, errKey, detail) -> uiHandler.post(() -> {
+        hotspotManager.start(this, uiHandler, ssid, pass, (active, outSsid, outPass, errKey, detail) -> uiHandler.post(() -> {
             hsStarting = false;
             hsErrorKey = errKey != null ? errKey : "";
             hsErrorDetail = detail != null ? detail : "";
@@ -1297,6 +1324,9 @@ public class MainActivity extends Activity {
     private void refreshHotspotUi() {
         if (txtHsStatus == null) return;
         boolean active = hotspotManager.isActive();
+        boolean editable = !(active || hsStarting);
+        if (editHsSsid != null) editHsSsid.setEnabled(editable);
+        if (editHsPass != null) editHsPass.setEnabled(editable);
         if (active || hsStarting) {
             txtHsToggle.setText(I18n.get(lang, "hotspot_stop"));
             btnHsToggle.setBackground(focusBg(C_STOP_ACTIVE, C_STOP_ACTIVE, C_STOP_ACTIVE, C_GOLD, 10, 1));
@@ -1306,8 +1336,13 @@ public class MainActivity extends Activity {
         }
 
         if (active) {
-            txtHsStatus.setTextColor(C_NET_GREEN);
-            txtHsStatus.setText("● " + I18n.get(lang, "hotspot_status_active"));
+            if (!hotspotManager.isCustomApplied()) {
+                txtHsStatus.setTextColor(C_GOLD);
+                txtHsStatus.setText("● " + I18n.get(lang, "hotspot_status_active") + "\n" + I18n.get(lang, "hs_fallback_auto"));
+            } else {
+                txtHsStatus.setTextColor(C_NET_GREEN);
+                txtHsStatus.setText("● " + I18n.get(lang, "hotspot_status_active"));
+            }
         } else if (hsStarting) {
             txtHsStatus.setTextColor(C_GOLD);
             txtHsStatus.setText(I18n.get(lang, "hotspot_status_starting"));
@@ -1323,15 +1358,14 @@ public class MainActivity extends Activity {
 
         String ssid = active && !hotspotManager.getSsid().isEmpty() ? hotspotManager.getSsid() : "—";
         String pw = active && !hotspotManager.getPass().isEmpty() ? hotspotManager.getPass() : "—";
-        txtHsEditTitle.setText(I18n.get(lang, "hs_edit_title"));
-        btnHsApply.setText(I18n.get(lang, "hs_apply"));
-        txtHsCustomNote.setText(I18n.get(lang, "hs_custom_note"));
+        if (txtHsSsidLbl != null) txtHsSsidLbl.setText(I18n.get(lang, "hotspot_ssid"));
+        if (txtHsPassLbl != null) txtHsPassLbl.setText(I18n.get(lang, "hotspot_pass"));
         txtHsSsidVal.setText(I18n.get(lang, "hotspot_ssid") + ": " + ssid);
         txtHsPassVal.setText(I18n.get(lang, "hotspot_pass") + ": " + pw);
         txtHsIpVal.setText("IP: " + localIpsText() + "  •  " + I18n.get(lang, "port") + ": " + STREAM_PORT);
     }
 
-    // ==================== SETTINGS PAGE ====================
+    // ==================== ABOUT & SETTINGS PAGE ====================
 
     private void buildSettingsPage() {
         pageSettings = new ScrollView(this);
@@ -1342,21 +1376,81 @@ public class MainActivity extends Activity {
         wrap.setOrientation(LinearLayout.VERTICAL);
         wrap.setPadding(dp(16), dp(16), dp(16), dp(16));
 
+        // About Card FIRST so opening "حول البرنامج" immediately shows photo, text, icon, email, Facebook
+        LinearLayout aboutCard = new LinearLayout(this);
+        aboutCard.setOrientation(LinearLayout.VERTICAL);
+        aboutCard.setGravity(Gravity.CENTER_HORIZONTAL);
+        aboutCard.setBackground(roundBg(C_CARD, C_BLUE_BORDER, 1, 14));
+        aboutCard.setPadding(dp(18), dp(18), dp(18), dp(18));
+
+        txtAboutTitle = new TextView(this);
+        txtAboutTitle.setTextColor(C_TEXT);
+        txtAboutTitle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 17);
+        txtAboutTitle.setTypeface(Typeface.DEFAULT_BOLD);
+        aboutCard.addView(txtAboutTitle);
+
+        ImageView abPhoto = new ImageView(this);
+        abPhoto.setImageResource(R.drawable.about_photo);
+        abPhoto.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        LinearLayout.LayoutParams aplp = new LinearLayout.LayoutParams(dp(116), dp(116));
+        aplp.topMargin = dp(10);
+        aplp.bottomMargin = dp(10);
+        aboutCard.addView(abPhoto, aplp);
+
+        txtAboutText = new TextView(this);
+        txtAboutText.setTextColor(C_TEXT);
+        txtAboutText.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+        txtAboutText.setGravity(Gravity.CENTER);
+        txtAboutText.setLineSpacing(dp(3), 1f);
+        aboutCard.addView(txtAboutText);
+
+        ImageView abIcon = new ImageView(this);
+        abIcon.setImageResource(R.mipmap.ic_launcher);
+        LinearLayout.LayoutParams ailp = new LinearLayout.LayoutParams(dp(72), dp(72));
+        ailp.topMargin = dp(14);
+        ailp.bottomMargin = dp(6);
+        aboutCard.addView(abIcon, ailp);
+
+        TextView abEmail = new TextView(this);
+        abEmail.setText(I18n.APP_EMAIL);
+        abEmail.setTextColor(C_GOLD);
+        abEmail.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+        abEmail.setTypeface(Typeface.DEFAULT_BOLD);
+        aboutCard.addView(abEmail);
+
+        txtAboutFb = new TextView(this);
+        txtAboutFb.setTextColor(C_BLUE_BORDER);
+        txtAboutFb.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+        txtAboutFb.setTypeface(Typeface.DEFAULT_BOLD);
+        txtAboutFb.setPadding(0, dp(3), 0, dp(6));
+        aboutCard.addView(txtAboutFb);
+
+        txtAboutMeta = new TextView(this);
+        txtAboutMeta.setTextColor(C_MUTED);
+        txtAboutMeta.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
+        txtAboutMeta.setGravity(Gravity.CENTER);
+        aboutCard.addView(txtAboutMeta);
+
+        wrap.addView(aboutCard, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        // Settings Card BELOW About Card (language, resolution, FPS remain accessible)
         LinearLayout setCard = new LinearLayout(this);
         setCard.setOrientation(LinearLayout.VERTICAL);
         setCard.setBackground(roundBg(C_CARD, C_BORDER, 1, 14));
         setCard.setPadding(dp(18), dp(16), dp(18), dp(16));
+        LinearLayout.LayoutParams scLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        scLp.topMargin = dp(14);
 
         txtSetTitle = new TextView(this);
         txtSetTitle.setTextColor(C_TEXT);
-        txtSetTitle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 17);
+        txtSetTitle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
         txtSetTitle.setTypeface(Typeface.DEFAULT_BOLD);
         setCard.addView(txtSetTitle);
 
         txtSetLangLbl = new TextView(this);
         txtSetLangLbl.setTextColor(C_MUTED);
         txtSetLangLbl.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
-        txtSetLangLbl.setPadding(0, dp(12), 0, dp(6));
+        txtSetLangLbl.setPadding(0, dp(10), 0, dp(6));
         setCard.addView(txtSetLangLbl);
 
         LinearLayout lr = new LinearLayout(this);
@@ -1406,66 +1500,8 @@ public class MainActivity extends Activity {
         sflp.leftMargin = dp(6);
         defRow.addView(btnSetFps, sflp);
         setCard.addView(defRow);
-        wrap.addView(setCard);
+        wrap.addView(setCard, scLp);
 
-        // About Card
-        LinearLayout aboutCard = new LinearLayout(this);
-        aboutCard.setOrientation(LinearLayout.VERTICAL);
-        aboutCard.setGravity(Gravity.CENTER_HORIZONTAL);
-        aboutCard.setBackground(roundBg(C_CARD, C_BLUE_BORDER, 1, 14));
-        aboutCard.setPadding(dp(18), dp(18), dp(18), dp(18));
-        LinearLayout.LayoutParams acLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        acLp.topMargin = dp(14);
-
-        txtAboutTitle = new TextView(this);
-        txtAboutTitle.setTextColor(C_TEXT);
-        txtAboutTitle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
-        txtAboutTitle.setTypeface(Typeface.DEFAULT_BOLD);
-        aboutCard.addView(txtAboutTitle);
-
-        ImageView abPhoto = new ImageView(this);
-        abPhoto.setImageResource(R.drawable.about_photo);
-        abPhoto.setScaleType(ImageView.ScaleType.FIT_CENTER);
-        LinearLayout.LayoutParams aplp = new LinearLayout.LayoutParams(dp(110), dp(110));
-        aplp.topMargin = dp(10);
-        aplp.bottomMargin = dp(10);
-        aboutCard.addView(abPhoto, aplp);
-
-        txtAboutText = new TextView(this);
-        txtAboutText.setTextColor(C_TEXT);
-        txtAboutText.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
-        txtAboutText.setGravity(Gravity.CENTER);
-        txtAboutText.setLineSpacing(dp(3), 1f);
-        aboutCard.addView(txtAboutText);
-
-        ImageView abIcon = new ImageView(this);
-        abIcon.setImageResource(R.mipmap.ic_launcher);
-        LinearLayout.LayoutParams ailp = new LinearLayout.LayoutParams(dp(72), dp(72));
-        ailp.topMargin = dp(14);
-        ailp.bottomMargin = dp(6);
-        aboutCard.addView(abIcon, ailp);
-
-        TextView abEmail = new TextView(this);
-        abEmail.setText(I18n.APP_EMAIL);
-        abEmail.setTextColor(C_GOLD);
-        abEmail.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
-        abEmail.setTypeface(Typeface.DEFAULT_BOLD);
-        aboutCard.addView(abEmail);
-
-        txtAboutFb = new TextView(this);
-        txtAboutFb.setTextColor(C_BLUE_BORDER);
-        txtAboutFb.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
-        txtAboutFb.setTypeface(Typeface.DEFAULT_BOLD);
-        txtAboutFb.setPadding(0, dp(3), 0, dp(6));
-        aboutCard.addView(txtAboutFb);
-
-        txtAboutMeta = new TextView(this);
-        txtAboutMeta.setTextColor(C_MUTED);
-        txtAboutMeta.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
-        txtAboutMeta.setGravity(Gravity.CENTER);
-        aboutCard.addView(txtAboutMeta);
-
-        wrap.addView(aboutCard, acLp);
         pageSettings.addView(wrap);
     }
 
@@ -1553,6 +1589,8 @@ public class MainActivity extends Activity {
         txtHsTitle.setText(I18n.get(lang, "hotspot_title"));
         txtHsSub.setText(I18n.get(lang, "hotspot_subtitle"));
         txtHsNote.setText(I18n.get(lang, "hotspot_note_android"));
+        txtHsSsidLbl.setText(I18n.get(lang, "hotspot_ssid"));
+        txtHsPassLbl.setText(I18n.get(lang, "hotspot_pass"));
         btnHsSys.setText(I18n.get(lang, "hotspot_sys_btn"));
         txtHsCredTitle.setText(I18n.get(lang, "hotspot_badge_active"));
         txtHsSteps.setText(I18n.get(lang, "hotspot_steps"));

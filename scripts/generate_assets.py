@@ -44,6 +44,10 @@ def make_about_photo():
     m = m.resize((256, 256), Image.LANCZOS)
     im = im.convert("RGBA")
     im.putalpha(m)
+    ring = Image.new("RGBA", (1024, 1024), (0, 0, 0, 0))
+    ImageDraw.Draw(ring).ellipse([6, 6, 1017, 1017], outline=(56, 189, 248, 255), width=12)
+    ring = ring.resize((256, 256), Image.LANCZOS)
+    im.alpha_composite(ring)
     return im
 
 

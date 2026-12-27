@@ -8,6 +8,7 @@ import android.app.Service;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.ServiceInfo;
+import android.content.res.Configuration;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.PixelFormat;
@@ -23,7 +24,7 @@ import android.os.Handler;
 import android.os.HandlerThread;
 import android.os.IBinder;
 import android.util.DisplayMetrics;
-import android.view.WindowManager;
+import android.view.Display;
 import java.io.ByteArrayOutputStream;
 import java.io.DataOutputStream;
 import java.net.InetSocketAddress;
@@ -50,6 +51,8 @@ public class ScreenCaptureService extends Service {
     public static volatile StatusListener listener = null;
 
     private volatile boolean streaming = false;
+    private volatile boolean orientationDirty = false;
+    private DisplayManager.DisplayListener displayListener;
     private MediaProjection mediaProjection;
     private VirtualDisplay virtualDisplay;
     private ImageReader imageReader;
@@ -130,6 +133,20 @@ public class ScreenCaptureService extends Service {
             }
         }, captureHandler);
 
+        DisplayManager dm = (DisplayManager) getSystemService(Context.DISPLAY_SERVICE);
+        if (dm != null) {
+            displayListener = new DisplayManager.DisplayListener() {
+                @Override public void onDisplayAdded(int displayId) {}
+                @Override public void onDisplayRemoved(int displayId) {}
+                @Override public void onDisplayChanged(int displayId) {
+                    if (displayId == Display.DEFAULT_DISPLAY) {
+                        orientationDirty = true;
+                    }
+                }
+            };
+            dm.registerDisplayListener(displayListener, captureHandler);
+        }
+
         int[] sz = computeCaptureSize();
         final int density = sz[2];
         final int capW = sz[0];
@@ -153,26 +170,45 @@ public class ScreenCaptureService extends Service {
         return START_NOT_STICKY;
     }
 
+    @Override
+    public void onConfigurationChanged(Configuration newConfig) {
+        super.onConfigurationChanged(newConfig);
+        orientationDirty = true;
+    }
+
     /** Returns {width, height, densityDpi} for the CURRENT display orientation. */
     private int[] computeCaptureSize() {
         DisplayMetrics metrics = new DisplayMetrics();
-        WindowManager wm = (WindowManager) getSystemService(Context.WINDOW_SERVICE);
-        if (wm != null && wm.getDefaultDisplay() != null) {
-            wm.getDefaultDisplay().getRealMetrics(metrics);
+        DisplayManager dm = (DisplayManager) getSystemService(Context.DISPLAY_SERVICE);
+        Display display = (dm != null) ? dm.getDisplay(Display.DEFAULT_DISPLAY) : null;
+        if (display != null) {
+            display.getRealMetrics(metrics);
         } else {
             metrics = getResources().getDisplayMetrics();
         }
         int density = metrics.densityDpi > 0 ? metrics.densityDpi : 160;
-        int rawW = Math.max(320, metrics.widthPixels);
+        int rawW = Math.max(240, metrics.widthPixels);
         int rawH = Math.max(240, metrics.heightPixels);
-        int maxH = targetResHeight;
+        try {
+            int orient = getResources().getConfiguration().orientation;
+            if (orient == Configuration.ORIENTATION_LANDSCAPE && rawW < rawH) {
+                int tmp = rawW;
+                rawW = rawH;
+                rawH = tmp;
+            } else if (orient == Configuration.ORIENTATION_PORTRAIT && rawW > rawH) {
+                int tmp = rawW;
+                rawW = rawH;
+                rawH = tmp;
+            }
+        } catch (Exception ignored) {}
+        int maxShort = targetResHeight;
         int outW = rawW;
         int outH = rawH;
-        if (maxH > 0) {
-            // limit the SHORT side so portrait and landscape get the same quality
+        if (maxShort > 0) {
+            // Limit the SHORT side so portrait and landscape get consistent quality
             int shortSide = Math.min(rawW, rawH);
-            if (shortSide > maxH) {
-                float ratio = (float) maxH / (float) shortSide;
+            if (shortSide > maxShort) {
+                float ratio = (float) maxShort / (float) shortSide;
                 outW = Math.max(240, (int) Math.round(rawW * ratio));
                 outH = Math.max(240, (int) Math.round(rawH * ratio));
             }
@@ -186,6 +222,9 @@ public class ScreenCaptureService extends Service {
         ImageReader nr = ImageReader.newInstance(w, h, PixelFormat.RGBA_8888, 2);
         VirtualDisplay vd = virtualDisplay;
         if (vd != null) {
+            try {
+                vd.setSurface(null);
+            } catch (Exception ignored) {}
             vd.resize(w, h, density);
             vd.setSurface(nr.getSurface());
         }
@@ -221,7 +260,8 @@ public class ScreenCaptureService extends Service {
 
             while (streaming) {
                 long t0 = System.currentTimeMillis();
-                if (t0 - lastOrientCheck > 250L) {
+                if (orientationDirty || (t0 - lastOrientCheck > 250L)) {
+                    orientationDirty = false;
                     lastOrientCheck = t0;
                     try {
                         int[] ns = computeCaptureSize();
@@ -245,40 +285,48 @@ public class ScreenCaptureService extends Service {
                         image = reader.acquireLatestImage();
                     }
                     if (image != null) {
-                        Image.Plane[] planes = image.getPlanes();
-                        if (planes.length > 0) {
-                            ByteBuffer buf = planes[0].getBuffer();
-                            int pixelStride = planes[0].getPixelStride();
-                            int rowStride = planes[0].getRowStride();
-                            if (pixelStride > 0) {
-                                int rowPadding = rowStride - pixelStride * capW;
-                                int bufW = capW + Math.max(0, rowPadding / pixelStride);
-                                if (bufferBitmap == null || bufferBitmap.getWidth() != bufW || bufferBitmap.getHeight() != capH) {
-                                    if (bufferBitmap != null) bufferBitmap.recycle();
-                                    bufferBitmap = Bitmap.createBitmap(bufW, capH, Bitmap.Config.ARGB_8888);
-                                }
-                                buf.rewind();
-                                bufferBitmap.copyPixelsFromBuffer(buf);
-
-                                Bitmap encodeTarget = bufferBitmap;
-                                if (bufW > capW) {
-                                    if (cropBitmap == null || cropBitmap.getWidth() != capW || cropBitmap.getHeight() != capH) {
-                                        if (cropBitmap != null) cropBitmap.recycle();
-                                        cropBitmap = Bitmap.createBitmap(capW, capH, Bitmap.Config.ARGB_8888);
-                                        cropCanvas = new Canvas(cropBitmap);
+                        int imgW = image.getWidth();
+                        int imgH = image.getHeight();
+                        if (imgW > 0 && imgH > 0) {
+                            Image.Plane[] planes = image.getPlanes();
+                            if (planes.length > 0) {
+                                ByteBuffer buf = planes[0].getBuffer();
+                                int pixelStride = planes[0].getPixelStride();
+                                int rowStride = planes[0].getRowStride();
+                                if (pixelStride > 0) {
+                                    int rowPadding = rowStride - pixelStride * imgW;
+                                    int bufW = imgW + Math.max(0, rowPadding / pixelStride);
+                                    if (bufferBitmap == null || bufferBitmap.getWidth() != bufW || bufferBitmap.getHeight() != imgH) {
+                                        if (bufferBitmap != null) bufferBitmap.recycle();
+                                        bufferBitmap = Bitmap.createBitmap(bufW, imgH, Bitmap.Config.ARGB_8888);
                                     }
-                                    cropCanvas.drawBitmap(bufferBitmap, srcRect, dstRect, null);
-                                    encodeTarget = cropBitmap;
-                                }
+                                    buf.rewind();
+                                    bufferBitmap.copyPixelsFromBuffer(buf);
 
-                                baos.reset();
-                                int q = Math.max(30, Math.min(95, quality));
-                                encodeTarget.compress(Bitmap.CompressFormat.JPEG, q, baos);
-                                frameBytes = baos.toByteArray();
-                                lastFrame = frameBytes;
+                                    Bitmap encodeTarget = bufferBitmap;
+                                    if (bufW > imgW) {
+                                        if (cropBitmap == null || cropBitmap.getWidth() != imgW || cropBitmap.getHeight() != imgH) {
+                                            if (cropBitmap != null) cropBitmap.recycle();
+                                            cropBitmap = Bitmap.createBitmap(imgW, imgH, Bitmap.Config.ARGB_8888);
+                                            cropCanvas = new Canvas(cropBitmap);
+                                        }
+                                        srcRect.set(0, 0, imgW, imgH);
+                                        dstRect.set(0, 0, imgW, imgH);
+                                        cropCanvas.drawBitmap(bufferBitmap, srcRect, dstRect, null);
+                                        encodeTarget = cropBitmap;
+                                    }
+
+                                    baos.reset();
+                                    int q = Math.max(30, Math.min(95, quality));
+                                    encodeTarget.compress(Bitmap.CompressFormat.JPEG, q, baos);
+                                    frameBytes = baos.toByteArray();
+                                    lastFrame = frameBytes;
+                                }
                             }
                         }
                     }
+                } catch (Throwable ignored) {
+                    // Ignore transient BufferQueue dimension mismatch during rotation
                 } finally {
                     if (image != null) {
                         try {
@@ -377,6 +425,13 @@ public class ScreenCaptureService extends Service {
                 mediaProjection.stop();
             } catch (Exception ignored) {}
             mediaProjection = null;
+        }
+        if (displayListener != null) {
+            try {
+                DisplayManager dm = (DisplayManager) getSystemService(Context.DISPLAY_SERVICE);
+                if (dm != null) dm.unregisterDisplayListener(displayListener);
+            } catch (Exception ignored) {}
+            displayListener = null;
         }
         if (handlerThread != null) {
             try {
